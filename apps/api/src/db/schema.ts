@@ -1,4 +1,21 @@
-import { pgTable, uuid, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const tenantId = () =>
+  uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id);
 
 export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7,21 +24,163 @@ export const tenants = pgTable('tenants', {
   status: text('status').notNull().default('active'),
   notifyChannel: text('notify_channel').notNull().default('telegram'),
   ownerTelegramChatId: text('owner_telegram_chat_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
 });
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    login: text('login').notNull(),
+    name: text('name').notNull(),
+    role: text('role').notNull().default('owner'), // owner | agent
+    passwordHash: text('password_hash').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.tenantId, t.login)],
+);
 
 export const channelConnections = pgTable(
   'channel_connections',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id),
+    tenantId: tenantId(),
     channel: text('channel').notNull(),
     connectionId: text('connection_id').notNull(),
     tokenEncrypted: text('token_encrypted'),
     status: text('status').notNull().default('active'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
   },
   (t) => [unique().on(t.channel, t.connectionId)],
 );
+
+export const contacts = pgTable(
+  'contacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    channel: text('channel').notNull(),
+    externalUserId: text('external_user_id').notNull(),
+    name: text('name'),
+    phone: text('phone'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.channel, t.externalUserId),
+    index('contacts_tenant_phone_idx').on(t.tenantId, t.phone),
+  ],
+);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    channel: text('channel').notNull(),
+    externalChatId: text('external_chat_id').notNull(),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    mode: text('mode').notNull().default('ai'), // ai | human | paused
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    lastMessageText: text('last_message_text'),
+    unreadCount: integer('unread_count').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.tenantId, t.channel, t.externalChatId),
+    index('conversations_inbox_idx').on(t.tenantId, t.lastMessageAt.desc()),
+  ],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id),
+    channel: text('channel').notNull(),
+    externalMessageId: text('external_message_id').notNull(),
+    direction: text('direction').notNull(), // in | out
+    sentBy: text('sent_by').notNull(), // customer | ai | agent
+    text: text('text'),
+    transcript: text('transcript'),
+    attachments: jsonb('attachments'),
+    raw: jsonb('raw'),
+    configVersion: integer('config_version'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Idempotency: a webhook retry can never create a duplicate.
+    // Scoped by tenant too so one shop's ids cannot collide with another's.
+    unique().on(t.tenantId, t.channel, t.externalMessageId),
+    index('messages_conversation_idx').on(t.conversationId, t.createdAt.desc()),
+  ],
+);
+
+export const agentConfigs = pgTable('agent_configs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: tenantId().unique(),
+  businessName: text('business_name').notNull(),
+  tone: text('tone'),
+  languages: text('languages').array().notNull().default(['uz', 'ru']),
+  rules: jsonb('rules'),
+  handoffConditions: jsonb('handoff_conditions'),
+  workingHours: jsonb('working_hours'),
+  customInstructions: text('custom_instructions'),
+  version: integer('version').notNull().default(1),
+  createdAt: createdAt(),
+});
+
+// The `embedding vector` column is added with the catalog-import migration.
+export const products = pgTable(
+  'products',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    category: text('category'),
+    price: numeric('price', { precision: 14, scale: 2 }),
+    sizes: jsonb('sizes'),
+    ingredients: text('ingredients').array(),
+    allergens: text('allergens').array(),
+    tags: text('tags').array(),
+    description: text('description'),
+    images: text('images').array(),
+    isAvailable: boolean('is_available').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('products_tenant_category_idx').on(t.tenantId, t.category)],
+);
+
+export const leads = pgTable(
+  'leads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').references(() => conversations.id),
+    contactId: uuid('contact_id').references(() => contacts.id),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    productId: uuid('product_id').references(() => products.id),
+    note: text('note'),
+    status: text('status').notNull().default('new'), // new | contacted | won | lost
+    createdAt: createdAt(),
+  },
+  (t) => [index('leads_tenant_created_idx').on(t.tenantId, t.createdAt.desc())],
+);
+
+/** Every table that carries tenant_id; the RLS migration enables policies on these. */
+export const TENANT_SCOPED_TABLES = [
+  'users',
+  'channel_connections',
+  'contacts',
+  'conversations',
+  'messages',
+  'agent_configs',
+  'products',
+  'leads',
+] as const;
