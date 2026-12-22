@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hydrate, loadSession, login, loggedOut, persistSession, sessionKey } from '@/features/auth/authSlice';
+import { hydrate, loadSession, login, loggedOut, logout, persistSession, sessionKey, tokensRefreshed } from '@/features/auth/authSlice';
 import { makeStore } from '@/store';
 import { fakeApi } from './helpers';
 
@@ -18,6 +18,43 @@ describe('session storage', () => {
   ])('treats %s as logged out', (_n, raw) => {
     if (raw !== null) localStorage.setItem(sessionKey, raw);
     expect(loadSession()).toBeNull();
+  });
+});
+
+describe('refresh token in the saved session', () => {
+  it('an expired access token is still a session when a refresh token can renew it', () => {
+    localStorage.setItem(sessionKey, JSON.stringify(stored({ expiresAt: Date.now() - 1, refreshToken: 'R' })));
+    expect(loadSession()).toMatchObject({ token: 'T', refreshToken: 'R' });
+  });
+
+  it('login saves both tokens; refresh replaces them; logout revokes on the server and clears everything', async () => {
+    const { api, calls } = fakeApi({
+      'POST /auth/login': () => ({ accessToken: 'A1', refreshToken: 'R1', expiresIn: 900, user: { id: 'u', name: 'Ali', role: 'owner' } }),
+      'POST /auth/logout': () => null,
+    });
+    const store = makeStore({ api });
+    store.dispatch(hydrate(null));
+    persistSession(store);
+    await store.dispatch(login({ shop: 's', login: 'o', password: 'p' }));
+    expect(JSON.parse(localStorage.getItem(sessionKey)!)).toMatchObject({ token: 'A1', refreshToken: 'R1' });
+    store.dispatch(tokensRefreshed({ token: 'A2', refreshToken: 'R2', expiresAt: Date.now() + 900_000 }));
+    expect(JSON.parse(localStorage.getItem(sessionKey)!)).toMatchObject({ token: 'A2', refreshToken: 'R2' });
+    await store.dispatch(logout());
+    expect(calls.find((c) => c.path === '/auth/logout')?.body).toEqual({ refreshToken: 'R2' });
+    expect(store.getState().auth).toMatchObject({ token: null, refreshToken: null });
+    expect(localStorage.getItem(sessionKey)).toBeNull();
+  });
+
+  it('logout still works when the server cannot be reached', async () => {
+    const { api } = fakeApi({
+      'POST /auth/login': () => ({ accessToken: 'A1', refreshToken: 'R1', expiresIn: 900, user: { id: 'u', name: 'Ali', role: 'owner' } }),
+      'POST /auth/logout': () => new Error('offline'),
+    });
+    const store = makeStore({ api });
+    store.dispatch(hydrate(null));
+    await store.dispatch(login({ shop: 's', login: 'o', password: 'p' }));
+    await store.dispatch(logout());
+    expect(store.getState().auth.token).toBeNull();
   });
 });
 

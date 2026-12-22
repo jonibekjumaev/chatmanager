@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { displayName, messageBody, MODE_LABEL, shortTime, CHANNEL_LABEL } from '@/lib/format';
+import { newKey } from '@/lib/id';
 import type { Message, Mode } from '@/lib/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 import {
@@ -189,16 +190,26 @@ function Composer({ conversationId, disabled, error }: { conversationId: string;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const clean = text.trim();
+  // One key per attempt to send this exact text. If the answer got lost (bad network) and the owner
+  // presses Send again, the server recognises the key and does not send the message twice.
+  const attempt = useRef<{ text: string; key: string } | null>(null);
 
   // A draft belongs to one conversation.
-  useEffect(() => setText(''), [conversationId]);
+  useEffect(() => {
+    setText('');
+    attempt.current = null;
+  }, [conversationId]);
 
   async function send() {
     if (!clean || busy || disabled) return;
     setBusy(true);
-    const r = await dispatch(sendMessage({ conversationId, text: clean }));
+    if (attempt.current?.text !== clean) attempt.current = { text: clean, key: newKey() };
+    const r = await dispatch(sendMessage({ conversationId, text: clean, key: attempt.current.key }));
     setBusy(false);
-    if (sendMessage.fulfilled.match(r)) setText(''); // on failure keep the text so nothing is lost
+    if (sendMessage.fulfilled.match(r)) {
+      attempt.current = null;
+      setText('');
+    } // on failure keep the text so nothing is lost
   }
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

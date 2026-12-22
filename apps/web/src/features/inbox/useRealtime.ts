@@ -10,10 +10,13 @@ import { startRealtime } from './realtime';
 export function useRealtime() {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
-  const token = useAppSelector((s) => s.auth.token);
+  // Depends on being logged in, not on the token itself: a renewed token must not rebuild the socket.
+  const loggedIn = useAppSelector((s) => !!s.auth.token);
 
   useEffect(() => {
-    if (!token) return;
-    return startRealtime(API_URL, token, dispatch as AppDispatch, store.getState);
-  }, [token, dispatch, store]);
+    const t = store.getState().auth.token;
+    if (!loggedIn || !t) return;
+    return startRealtime(API_URL, t, dispatch as AppDispatch, store.getState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedIn, dispatch, store]);
 }

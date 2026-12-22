@@ -23,6 +23,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Auth, AuthGuard } from '../auth/auth.guard';
 import { AuthContext } from '../auth/auth.types';
+import { monthlyUsage } from '../agent/usage';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { agentConfigs } from '../db/schema';
@@ -95,6 +96,12 @@ export class AgentConfigController {
     );
     if (!c) throw new NotFoundException('Agent is not configured yet');
     return view(c);
+  }
+
+  /** This month's AI token use against the shop's limit (shown in the AI settings). */
+  @Get('usage')
+  usage(@Auth() a: AuthContext) {
+    return this.dbs.withTenant(a.tenantId, (tx) => monthlyUsage(tx, a.tenantId));
   }
 
   /** Replace the shop's rules. Every change bumps `version`; AI replies record the version they used. */

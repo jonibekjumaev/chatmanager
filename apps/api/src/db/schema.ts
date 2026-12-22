@@ -30,6 +30,8 @@ export const tenants = pgTable('tenants', {
   ownerTelegramChatId: text('owner_telegram_chat_id'),
   /** For the optional phone-call notification (a stub for now). Stored as +998XXXXXXXXX. */
   ownerPhone: text('owner_phone'),
+  /** Monthly AI token budget (input + output). null = the server default, 0 = unlimited. */
+  monthlyTokenLimit: bigint('monthly_token_limit', { mode: 'number' }),
   createdAt: createdAt(),
 });
 
@@ -127,9 +129,12 @@ export const messages = pgTable(
     configVersion: integer('config_version'),
     /** Token usage and model of an AI reply (cost control, per-tenant counters). */
     usage: jsonb('usage'),
+    /** Idempotency key chosen by the dashboard for a human reply: a retry returns the same message. */
+    clientKey: text('client_key'),
     createdAt: createdAt(),
   },
   (t) => [
+    uniqueIndex('messages_client_key_idx').on(t.tenantId, t.conversationId, t.clientKey),
     // Idempotency: a webhook retry can never create a duplicate.
     // Scoped by tenant too so one shop's ids cannot collide with another's.
     unique().on(t.tenantId, t.channel, t.externalMessageId),
@@ -256,6 +261,28 @@ export const ownerNotifications = pgTable(
   ],
 );
 
+/**
+ * Refresh tokens: opaque random secrets, stored only as a SHA-256 hash. Every use rotates the
+ * token (old one revoked, new one in the same `family`). Presenting a revoked token means it
+ * was copied: the whole family is revoked.
+ */
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    familyId: uuid('family_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('refresh_tokens_hash_idx').on(t.tokenHash), index('refresh_tokens_family_idx').on(t.familyId)],
+);
+
 /** Every table that carries tenant_id; the RLS migration enables policies on these. */
 export const TENANT_SCOPED_TABLES = [
   'users',
@@ -268,4 +295,5 @@ export const TENANT_SCOPED_TABLES = [
   'import_batches',
   'leads',
   'owner_notifications',
+  'refresh_tokens',
 ] as const;

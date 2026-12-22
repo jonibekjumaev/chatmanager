@@ -156,6 +156,26 @@ describe('chat panel', () => {
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ text: 'Rahmat' });
   });
 
+  it('retrying after a lost answer re-uses the same Idempotency-Key; new text gets a new one', async () => {
+    let n = 0;
+    const saved = msg({ id: 'o1', seq: 3, direction: 'out', sentBy: 'agent', status: 'pending', text: 'Rahmat' });
+    const { calls } = await open({
+      routes: { 'POST /conversations/c1/messages': () => (++n === 1 ? new Error("Serverga ulanib bo'lmadi") : saved) },
+    });
+    const box = screen.getByLabelText('Xabar');
+    await userEvent.type(box, 'Rahmat{Enter}');
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Yuborish' }));
+    await waitFor(() => expect(box).toHaveValue(''));
+    const keys = calls.filter((c) => c.method === 'POST').map((c) => c.headers?.['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    await userEvent.type(box, 'Yana{Enter}');
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(3));
+    expect(calls.filter((c) => c.method === 'POST')[2]!.headers?.['Idempotency-Key']).not.toBe(keys[0]);
+  });
+
   it('Shift+Enter adds a line instead of sending, and empty text cannot be sent', async () => {
     const { calls } = await open();
     const box = screen.getByLabelText('Xabar');

@@ -10,7 +10,13 @@ const EnvSchema = z.object({
   /** Without the leading @. Used for the "connect your Telegram" link sent to the owner. */
   TELEGRAM_BOT_USERNAME: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(12 * 60 * 60),
+  /** Access token lifetime. Short on purpose: the refresh token keeps people logged in. */
+  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
+  REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(30 * 24 * 60 * 60),
+  /** How many reverse proxies sit in front of the API (so rate limits see the real client IP). 0 = none. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  /** Default monthly AI token budget per shop (input + output). 0 = unlimited. */
+  AI_MONTHLY_TOKEN_LIMIT: z.coerce.number().int().min(0).default(3_000_000),
   /** AI replies are off until explicitly enabled (needs Anthropic credentials). */
   AI_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Architecture doc: cheapest model that passes quality tests. Swap here, not in code. */

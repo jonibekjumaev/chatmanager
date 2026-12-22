@@ -1,5 +1,6 @@
 import { baseApi } from '@/store/baseApi';
 import type {
+  AiUsage,
   AgentConfig,
   AgentConfigInput,
   NotifyHistoryItem,
@@ -12,6 +13,10 @@ export const agentApi = baseApi.injectEndpoints({
     getAgentConfig: build.query<AgentConfig | null, void>({
       query: () => ({ url: '/agent-config' }),
       // A 404 means the shop has no settings yet. That is a normal first-run state; the page handles it.
+      providesTags: ['AgentConfig'],
+    }),
+    getAiUsage: build.query<AiUsage, void>({
+      query: () => ({ url: '/agent-config/usage' }),
       providesTags: ['AgentConfig'],
     }),
     saveAgentConfig: build.mutation<AgentConfig, AgentConfigInput>({
@@ -52,6 +57,7 @@ export const agentApi = baseApi.injectEndpoints({
 });
 export const {
   useGetAgentConfigQuery,
+  useGetAiUsageQuery,
   useSaveAgentConfigMutation,
   usePlaygroundMutation,
   useGetNotifySettingsQuery,

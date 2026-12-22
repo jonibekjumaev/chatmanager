@@ -112,9 +112,11 @@ export const fillGap = createAsyncThunk<Message[], string, Cfg>('inbox/fillGap',
   return out;
 });
 
-export const sendMessage = createAsyncThunk<Message, { conversationId: string; text: string }, Cfg>(
+/** `key` makes a retry safe: the server sends the same text only once for the same key. */
+export const sendMessage = createAsyncThunk<Message, { conversationId: string; text: string; key?: string }, Cfg>(
   'inbox/sendMessage',
-  ({ conversationId, text }, { extra }) => extra.api.post(`/conversations/${conversationId}/messages`, { text }),
+  ({ conversationId, text, key }, { extra }) =>
+    extra.api.post(`/conversations/${conversationId}/messages`, { text }, key ? { 'Idempotency-Key': key } : undefined),
 );
 
 export const changeMode = createAsyncThunk<Conversation, { conversationId: string; mode: Mode }, Cfg>(

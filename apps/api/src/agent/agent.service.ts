@@ -11,6 +11,7 @@ import { NOTIFY_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module'
 import { dispatchNotification, recordNotification } from '../notifications/outbox';
 import { ProductSearchService } from '../catalog/search.service';
 import { toLlmHistory } from './history';
+import { monthlyUsage } from './usage';
 import { AgentConfigInput, buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
 import { TOOL_DEFINITIONS, ToolExecutor } from './tools';
 
@@ -71,6 +72,8 @@ export class AgentService {
       if (stale) return { skip: stale };
       const [config] = await tx.select().from(agentConfigs).where(eq(agentConfigs.tenantId, tenantId));
       if (!config) return { skip: 'no_config' as const };
+      const usage = await monthlyUsage(tx, tenantId);
+      if (usage.limit > 0 && usage.used >= usage.limit) return { skip: 'limit_reached' as const };
       const rows = await tx
         .select()
         .from(messages)
@@ -79,6 +82,12 @@ export class AgentService {
         .limit(this.opts.historyLimit);
       return { config, history: toLlmHistory(rows.reverse()) };
     });
+    if (start.skip === 'limit_reached') {
+      // Do not call the model. The customer must not be left waiting: hand over to a person.
+      this.log.warn(`tenant ${tenantId} reached its monthly AI limit`);
+      await this.handoff(tenantId, conversationId, 'Oylik AI limiti tugadi');
+      return { status: 'handed_off', reason: 'monthly_limit' };
+    }
     if (start.skip !== undefined) {
       if (start.skip === 'no_config') this.log.warn(`tenant ${tenantId} has no agent config; not answering`);
       return { status: 'skipped', reason: start.skip };

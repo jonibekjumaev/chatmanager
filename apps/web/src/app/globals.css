@@ -120,3 +120,9 @@ label.inline { display: flex; gap: 8px; align-items: center; } label.inline inpu
 .trace summary { cursor: pointer; color: var(--muted); } .trace pre { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); padding: 5px 7px; border-radius: 6px; font-size: 12px; }
 .trace ul { display: grid; gap: 6px; padding-top: 6px; }
 .stack label { display: grid; gap: 4px; font-size: 13.5px; } .stack label.inline { display: flex; }
+
+.usage { display: grid; gap: 4px; }
+.usage .bar { height: 8px; border-radius: 4px; background: var(--border, #e3e3e3); overflow: hidden; }
+.usage .fill { height: 100%; background: #2f9e44; }
+.usage .fill.warn { background: #f08c00; }
+.usage .fill.over { background: #e03131; }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import type { LlmClient, LlmRequest, LlmResponse } from '../src/llm/llm.client';
 
@@ -106,6 +106,49 @@ run('AI agent', () => {
     expect(llm.calls[0].messages).toEqual([{ role: 'user', content: 'Praga tort narxi qancha?' }]);
   });
 
+  describe('monthly token limit', () => {
+    // Past AI replies live in another conversation, so they do not make this one look answered.
+    const spend = async (tenant: string, tokens: number, when = 'now()') => {
+      const c = (await q(`select contact_id from conversations where id = $1`, [conv]))[0].contact_id;
+      const other = (await q(
+        `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at)
+         values ($1,'telegram',$2,'bc',$3, now()) returning id`, [tenant, `old-${Math.random()}`, c]))[0].id;
+      return owner.query(
+        `insert into messages(tenant_id, conversation_id, channel, direction, sent_by, status, text, usage, created_at)
+         values ($1,$2,'telegram','out','ai','sent','old', $3::jsonb, ${when})`,
+        [tenant, other, JSON.stringify({ inputTokens: tokens - 10, outputTokens: 10, cacheReadTokens: 999999 })],
+      );
+    };
+    afterEach(() => owner.query(`update tenants set monthly_token_limit = null`));
+
+    it('does not call the model once the limit is reached: hands off and tells the owner', async () => {
+      await owner.query(`update tenants set monthly_token_limit = 1000 where id = $1`, [A]);
+      await spend(A, 1000);
+      const llm = new FakeLlm(() => text('should not be called'));
+      const r = await make(llm).reply(job());
+      expect(r).toEqual({ status: 'handed_off', reason: 'monthly_limit' });
+      expect(llm.calls).toHaveLength(0);
+      const [c] = await q(`select mode, handoff_reason from conversations where id = $1`, [conv]);
+      expect(c).toMatchObject({ mode: 'human', handoff_reason: 'Oylik AI limiti tugadi' });
+      expect(notified).toHaveLength(1);
+      expect(await q(`select 1 from owner_notifications where kind = 'handoff'`)).toHaveLength(1);
+    });
+
+    it('still answers below the limit; cache tokens and last month do not count', async () => {
+      await owner.query(`update tenants set monthly_token_limit = 1000 where id = $1`, [A]);
+      await spend(A, 5000, `date_trunc('month', now() at time zone 'utc') - interval '1 day'`);
+      await spend(A, 900);
+      const r = await make(new FakeLlm(() => text('ok'))).reply(job());
+      expect(r.status).toBe('replied');
+    });
+
+    it('0 means unlimited, and another shop\'s use does not count', async () => {
+      await owner.query(`update tenants set monthly_token_limit = 0 where id = $1`, [A]);
+      await spend(A, 10_000_000);
+      expect((await make(new FakeLlm(() => text('ok'))).reply(job())).status).toBe('replied');
+    });
+  });
+
   it('runs the tool loop: search_products sees only this shop\'s products', async () => {
     const llm = new FakeLlm((_req, n) => (n === 1 ? toolUse('search_products', { query: 'praga' }) : text('250 000 so\'m')));
     await make(llm).reply(job());
@@ -200,7 +243,7 @@ run('AI agent', () => {
     const llm = new FakeLlm((_r, n) => (n === 1 ? toolUse('handoff_to_human', { reason: 'Customer complains' }) : text('Egamiz tez orada javob beradi.')));
     const r = await make(llm).reply(job());
     expect(r.status).toBe('replied');
-    expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'Customer complains' });
+    expect((await q(`select mode, handoff_reason from conversations where id = $1`, [conv]))[0]).toEqual({ mode: 'human', handoff_reason: 'Customer complains' });
     expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(1);
     // the owner is alerted with the reason's conversation, once
     const notes = await q(`select kind, ref_id from owner_notifications`);
@@ -284,7 +327,7 @@ run('AI agent', () => {
     await expect(svc.reply(job())).rejects.toThrow('overloaded');
     expect((await q(`select mode from conversations`))[0].mode).toBe('ai');
     await svc.handleFailure(job(), new Error('529 overloaded'));
-    expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'The AI assistant was unavailable' });
+    expect((await q(`select mode, handoff_reason from conversations where id = $1`, [conv]))[0]).toEqual({ mode: 'human', handoff_reason: 'The AI assistant was unavailable' });
     expect(await q(`select 1 from owner_notifications where kind='handoff'`)).toHaveLength(1);
   });
 });

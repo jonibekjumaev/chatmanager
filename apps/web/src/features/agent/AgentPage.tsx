@@ -9,6 +9,7 @@ import { emptyConfig, fromServer, isDirty, normalize, validate } from './agentCo
 import { useGetAgentConfigQuery, useSaveAgentConfigMutation } from './agentApi';
 import { NotifySettings } from './NotifySettings';
 import { Playground } from './Playground';
+import { UsageBar } from './UsageBar';
 
 type Tab = 'rules' | 'try' | 'notify';
 const TABS: { id: Tab; label: string }[] = [
@@ -86,6 +87,7 @@ export function AgentPage() {
 
         {tab === 'rules' && (
           <div className="stack">
+            <UsageBar />
             {noConfigYet && <p className="muted">Hali sozlanmagan. Do‘kon nomini kiriting va saqlang, shunda AI ishlay oladi.</p>}
             {!isOwner && <p className="muted small">Sozlamalarni faqat do‘kon egasi o‘zgartira oladi.</p>}
             <AgentForm value={draft} onChange={(v) => { setDraft(v); setJustSaved(false); }} readOnly={!isOwner} />

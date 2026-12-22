@@ -109,9 +109,9 @@ export class ConversationsService {
   }
 
   /** The owner replies from the dashboard: save, switch to human mode, queue the send. */
-  async send(tenantId: string, conversationId: string, text: string) {
+  async send(tenantId: string, conversationId: string, text: string, clientKey?: string) {
     const now = new Date();
-    const { message, conversation } = await this.dbs.withTenant(tenantId, async (tx) => {
+    const result = await this.dbs.withTenant(tenantId, async (tx) => {
       const conv = await this.requireConversation(tx, conversationId);
       const [m] = await tx
         .insert(messages)
@@ -123,9 +123,19 @@ export class ConversationsService {
           sentBy: 'agent',
           status: 'pending',
           text,
+          clientKey: clientKey ?? null,
           createdAt: now,
         })
+        // A retry with the same key hits the unique index: nothing is inserted.
+        .onConflictDoNothing({ target: [messages.tenantId, messages.conversationId, messages.clientKey] })
         .returning();
+      if (!m) {
+        const [existing] = await tx
+          .select()
+          .from(messages)
+          .where(and(eq(messages.conversationId, conversationId), eq(messages.clientKey, clientKey!)));
+        return { duplicate: existing };
+      }
       // Human mode in the same transaction: an AI reply that is about to be
       // sent re-checks the mode and will see this.
       const [c] = await tx
@@ -135,6 +145,9 @@ export class ConversationsService {
         .returning();
       return { message: m, conversation: c };
     });
+    // The same send was already accepted: return it as it is. Queue and events are not repeated.
+    if ('duplicate' in result) return toMessageDto(result.duplicate!);
+    const { message, conversation } = result;
 
     try {
       await this.outbound.add('send', { tenantId, messageId: message.id });

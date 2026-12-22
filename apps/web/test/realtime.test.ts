@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hydrate } from '@/features/auth/authSlice';
+import { hydrate, tokensRefreshed } from '@/features/auth/authSlice';
 import { conversationSelectors, fetchThread, inboxActions } from '@/features/inbox/inboxSlice';
 import { startRealtime } from '@/features/inbox/realtime';
 import { makeStore } from '@/store';
@@ -64,11 +64,57 @@ describe('realtime', () => {
     expect(store.getState().inbox.threads.c1!.items.map((m) => m.id)).toEqual(['m1', 'm2']);
   });
 
-  it('an unauthorized socket ends the session instead of retrying forever', () => {
+  it('an unauthorized socket with no way to renew ends the session instead of retrying forever', async () => {
     const { store, emit, socket } = setup();
     emit('connect_error', new Error('unauthorized'));
     expect(socket.disconnect).toHaveBeenCalled();
+    await tick();
     expect(store.getState().auth.token).toBeNull();
+    expect(socket.connect).not.toHaveBeenCalled();
+  });
+
+  it('an expired token is renewed and the socket connects again (session kept)', async () => {
+    const f = fakeApi({ 'GET /conversations': () => ({ items: [], nextCursor: null }) });
+    const store = makeStore({ api: f.api });
+    store.dispatch(hydrate({ token: 'T', refreshToken: 'R', user: { id: 'u', name: 'A', role: 'owner' }, expiresAt: 1 }));
+    f.api.refresh = vi.fn(async () => {
+      store.dispatch(tokensRefreshed({ token: 'T2', refreshToken: 'R2', expiresAt: Date.now() + 1e6 }));
+      return true;
+    });
+    const s = fakeSocket();
+    let getToken!: () => string;
+    startRealtime('http://api', 'T', store.dispatch, store.getState, ((_u: string, _t: string, g: () => string) => {
+      getToken = g;
+      return s.socket;
+    }) as never);
+    s.emit('connect_error', new Error('unauthorized'));
+    await tick();
+    expect(f.api.refresh).toHaveBeenCalledTimes(1);
+    expect(s.socket.connect).toHaveBeenCalled();
+    expect(store.getState().auth.token).toBe('T2');
+    expect(getToken()).toBe('T2'); // the reconnect handshake uses the new token
+  });
+
+  it('keeps the session and retries later when the renewal fails on the network', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeApi({});
+      const store = makeStore({ api: f.api });
+      store.dispatch(hydrate({ token: 'T', refreshToken: 'R', user: { id: 'u', name: 'A', role: 'owner' }, expiresAt: 1 }));
+      f.api.refresh = vi.fn(async () => {
+        throw new Error('offline');
+      });
+      const s = fakeSocket();
+      startRealtime('http://api', 'T', store.dispatch, store.getState, () => s.socket as never);
+      s.emit('connect_error', new Error('unauthorized'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().auth.token).toBe('T');
+      expect(s.socket.connect).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(s.socket.connect).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('other connection errors only mark offline (the socket retries by itself)', () => {

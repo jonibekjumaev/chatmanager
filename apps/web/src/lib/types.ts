@@ -33,6 +33,7 @@ export interface AuthUser {
 export interface LoginResponse {
   accessToken: string;
   expiresIn: number;
+  refreshToken: string;
   user: AuthUser;
 }
 
@@ -144,4 +145,12 @@ export interface NotifyHistoryItem {
   lastError: string | null;
   createdAt: string;
   sentAt: string | null;
+}
+
+export interface AiUsage {
+  /** YYYY-MM (UTC) */
+  month: string;
+  used: number;
+  /** 0 = unlimited */
+  limit: number;
 }

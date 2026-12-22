@@ -12,6 +12,8 @@ const LoginSchema = z.object({
   password: z.string().min(1).max(256),
 });
 
+const RefreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
@@ -22,6 +24,20 @@ export class AuthController {
   @HttpCode(200)
   login(@Body(new ZodPipe(LoginSchema)) body: z.infer<typeof LoginSchema>) {
     return this.auth.login(body.shop, body.login, body.password);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('refresh')
+  @HttpCode(200)
+  refresh(@Body(new ZodPipe(RefreshSchema)) body: z.infer<typeof RefreshSchema>) {
+    return this.auth.refresh(body.refreshToken);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Body(new ZodPipe(RefreshSchema)) body: z.infer<typeof RefreshSchema>) {
+    await this.auth.logout(body.refreshToken);
   }
 
   @UseGuards(AuthGuard)

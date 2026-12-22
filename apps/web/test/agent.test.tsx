@@ -22,10 +22,33 @@ const notify = (o = {}) => ({ channel: 'telegram', phone: null, telegramConnecte
 const base = (extra: Parameters<typeof fakeApi>[0] = {}) =>
   fakeApi({
     'GET /agent-config': () => config(),
+    'GET /agent-config/usage': () => ({ month: '2026-12', used: 120_000, limit: 3_000_000 }),
     'GET /notify-settings/history': () => ({ items: [] }),
     'GET /notify-settings': () => notify(),
     ...extra,
   });
+
+describe('AI usage', () => {
+  it('shows this month\'s use against the limit', async () => {
+    renderWithStore(<AgentPage />, base().api, as('owner'));
+    expect(await screen.findByText(/120 000/)).toBeInTheDocument();
+    expect(screen.getByText(/3 000 000/)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
+    expect(screen.queryByText(/Oylik limit tugadi/)).not.toBeInTheDocument();
+  });
+  it('warns the owner when the limit is used up', async () => {
+    renderWithStore(<AgentPage />, base({ 'GET /agent-config/usage': () => ({ month: '2026-12', used: 3_000_000, limit: 3_000_000 }) }).api, as('owner'));
+    expect(await screen.findByText(/Oylik limit tugadi/)).toBeInTheDocument();
+  });
+  it('shows "unlimited" for limit 0 and hides itself when usage cannot be loaded', async () => {
+    const a = renderWithStore(<AgentPage />, base({ 'GET /agent-config/usage': () => ({ month: '2026-12', used: 5, limit: 0 }) }).api, as('owner'));
+    expect(await screen.findByText(/cheklovsiz/)).toBeInTheDocument();
+    a.unmount();
+    renderWithStore(<AgentPage />, base({ 'GET /agent-config/usage': () => new Error('boom') }).api, as('owner'));
+    await screen.findByLabelText(/Do‘kon nomi|Biznes nomi|nomi/i).catch(() => undefined);
+    expect(screen.queryByText(/Shu oy AI sarfi/)).not.toBeInTheDocument();
+  });
+});
 
 describe('agent settings', () => {
   it('loads the saved settings into the form', async () => {

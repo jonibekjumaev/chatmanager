@@ -29,9 +29,9 @@ export const msg = (o: Partial<Message> & { id: string; seq: number }): Message 
 
 /** A fake API: routes are matched by "METHOD path-prefix"; unknown calls fail the test loudly. */
 export function fakeApi(routes: Record<string, (path: string, body?: unknown) => unknown>) {
-  const calls: { method: string; path: string; body?: unknown }[] = [];
-  const handle = (method: string) => async (path: string, body?: unknown) => {
-    calls.push({ method, path, body });
+  const calls: { method: string; path: string; body?: unknown; headers?: Record<string, string> }[] = [];
+  const handle = (method: string) => async (path: string, body?: unknown, headers?: Record<string, string>) => {
+    calls.push({ method, path, body, headers });
     // longest matching prefix wins, so '.../after=101' is not swallowed by '.../after=1'
     const key = Object.keys(routes)
       .filter((k) => k.startsWith(method + ' ') && path.startsWith(k.slice(method.length + 1)))

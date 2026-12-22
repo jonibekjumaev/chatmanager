@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -26,6 +28,9 @@ const MessagesQuery = z.object({
   before: z.coerce.number().int().positive().optional(),
   after: z.coerce.number().int().min(0).optional(),
 });
+/** Optional: lets the dashboard retry a send after a network error without sending twice. */
+const IdempotencyKey = z.string().min(8).max(100).regex(/^[\w.:-]+$/).optional();
+
 const SendBody = z.object({ text: z.string().trim().min(1).max(4000) });
 const ModeBody = z.object({ mode: ConversationModeSchema });
 
@@ -53,8 +58,11 @@ export class ConversationsController {
     @Auth() a: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(SendBody)) body: z.infer<typeof SendBody>,
+    @Headers('idempotency-key') key?: string,
   ) {
-    return this.svc.send(a.tenantId, id, body.text);
+    const parsed = IdempotencyKey.safeParse(key);
+    if (!parsed.success) throw new BadRequestException('Invalid Idempotency-Key');
+    return this.svc.send(a.tenantId, id, body.text, parsed.data);
   }
 
   @Patch(':id/mode')

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
-import { loggedOut } from '@/features/auth/authSlice';
+import { logout } from '@/features/auth/authSlice';
 import { Toasts } from '@/features/ui/Toasts';
 import { useRealtime } from '@/features/inbox/useRealtime';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -52,7 +52,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="sidebar-foot">
           <span className={`dot ${connection}`} title={connection} aria-hidden />
           <span className="muted small">{user?.name}</span>
-          <button className="link" onClick={() => dispatch(loggedOut())}>
+          <button className="link" onClick={() => dispatch(logout())}>
             Chiqish
           </button>
         </div>

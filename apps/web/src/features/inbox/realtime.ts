@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { Conversation, Message } from '@/lib/types';
 import type { AppDispatch, RootState } from '@/store';
-import { loggedOut } from '@/features/auth/authSlice';
+import { loggedOut, refreshSession } from '@/features/auth/authSlice';
 import { uiActions } from '@/features/ui/uiSlice';
 import { baseApi } from '@/store/baseApi';
 import { fetchConversations, fetchThread, fillGap, inboxActions } from './inboxSlice';
@@ -9,10 +9,15 @@ import { fetchConversations, fetchThread, fillGap, inboxActions } from './inboxS
 const TYPING_TTL_MS = 45_000;
 
 type SocketLike = Pick<Socket, 'on' | 'disconnect' | 'connect'> & { auth: unknown };
-type Factory = (url: string, token: string) => SocketLike;
+/** `getToken` is asked at every (re)connect, so a reconnect after a refresh uses the new token. */
+type Factory = (url: string, token: string, getToken: () => string) => SocketLike;
 
-const defaultFactory: Factory = (url, token) =>
-  io(url, { auth: { token }, transports: ['websocket'], reconnectionDelayMax: 10_000 }) as unknown as SocketLike;
+const defaultFactory: Factory = (url, token, getToken) =>
+  io(url, {
+    auth: (cb) => cb({ token: getToken() }),
+    transports: ['websocket'],
+    reconnectionDelayMax: 10_000,
+  }) as unknown as SocketLike;
 
 /**
  * Connects the Socket.IO stream to the store. Events are only hints: the database is the
@@ -26,7 +31,7 @@ export function startRealtime(
   getState: () => RootState,
   factory: Factory = defaultFactory,
 ): () => void {
-  const socket = factory(url, token);
+  const socket = factory(url, token, () => getState().auth.token ?? token);
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let everConnected = false;
 
@@ -49,8 +54,14 @@ export function startRealtime(
     dispatch(inboxActions.setConnection('offline'));
     // The server refuses a bad or expired token: do not retry forever with it.
     if (err.message === 'unauthorized') {
+      // The 15-minute access token expired while we were away: renew it and connect again.
+      // Only when the server refuses the refresh token too is the session really over.
       socket.disconnect();
-      dispatch(loggedOut());
+      void dispatch(refreshSession()).then((r) => {
+        if (r.payload === true) socket.connect();
+        else if (r.payload === false) dispatch(loggedOut());
+        else setTimeout(() => socket.connect(), 5_000); // network trouble: keep the session, try again
+      });
     }
   });
 

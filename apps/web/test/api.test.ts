@@ -66,3 +66,71 @@ describe('api client', () => {
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
   });
 });
+
+describe('api client: refresh and idempotency', () => {
+  const setup = (responses: Response[] | ((token: string) => Response), refreshImpl?: () => Promise<boolean>) => {
+    let token = 'OLD';
+    const seen: string[] = [];
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      const auth = (init.headers as Record<string, string>).authorization ?? '';
+      seen.push(auth);
+      return typeof responses === 'function' ? responses(auth) : responses.shift()!;
+    });
+    const onUnauthorized = vi.fn();
+    const refreshSession = vi.fn(refreshImpl ?? (async () => ((token = 'NEW'), true)));
+    const api = createApiClient({ baseUrl: 'http://api', getToken: () => token, onUnauthorized, refreshSession, fetchImpl: f as never });
+    return { api, f, seen, onUnauthorized, refreshSession };
+  };
+  const byToken = (auth: string) => (auth === 'Bearer NEW' ? res(200, { ok: 1 }) : res(401, { message: 'Unauthorized' }));
+
+  it('renews an expired token and repeats the request once, without logging out', async () => {
+    const { api, seen, onUnauthorized, refreshSession } = setup(byToken);
+    expect(await api.get('/x')).toEqual({ ok: 1 });
+    expect(seen).toEqual(['Bearer OLD', 'Bearer NEW']);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('parallel failing requests share ONE refresh (the refresh token is single-use)', async () => {
+    const { api, refreshSession } = setup(byToken);
+    const r = await Promise.all([api.get('/a'), api.get('/b'), api.get('/c'), api.post('/d', {})]);
+    expect(r).toHaveLength(4);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the session when the refresh is refused', async () => {
+    const { api, onUnauthorized } = setup(() => res(401, { message: 'x' }), async () => false);
+    await expect(api.get('/x')).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not loop: a 401 right after a successful refresh ends the session', async () => {
+    const { api, f, onUnauthorized, refreshSession } = setup(() => res(401, { message: 'x' }));
+    await expect(api.get('/x')).rejects.toMatchObject({ status: 401 });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session when the refresh fails on the network', async () => {
+    const { api, onUnauthorized } = setup(() => res(401, { message: 'x' }), async () => {
+      throw new Error('offline');
+    });
+    await expect(api.get('/x')).rejects.toMatchObject({ status: 0 });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('a wrong password on login (no token) is never refreshed', async () => {
+    const f = vi.fn(async () => res(401, { message: 'Invalid credentials' }));
+    const refreshSession = vi.fn(async () => true);
+    const api = createApiClient({ baseUrl: 'http://api', getToken: () => null, onUnauthorized: vi.fn(), refreshSession, fetchImpl: f as never });
+    await expect(api.post('/auth/login', {})).rejects.toMatchObject({ status: 401 });
+    expect(refreshSession).not.toHaveBeenCalled();
+  });
+
+  it('sends extra headers such as Idempotency-Key', async () => {
+    const { api, f } = setup(() => res(200, {}));
+    await api.post('/x', { a: 1 }, { 'Idempotency-Key': 'k-12345678' });
+    expect((f.mock.calls[0]![1].headers as Record<string, string>)['Idempotency-Key']).toBe('k-12345678');
+  });
+});
