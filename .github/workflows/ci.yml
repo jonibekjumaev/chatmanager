@@ -41,4 +41,5 @@ jobs:
           psql -h localhost -U chatmanager -d chatmanager -f docker/initdb/01-app-role.sql
           pnpm --filter @chatmanager/api db:migrate
       - run: pnpm --filter @chatmanager/api test
+      - run: pnpm --filter @chatmanager/web test
       - run: pnpm build

@@ -17,6 +17,13 @@ pnpm dev:api        # HTTP: /health, POST /webhooks/telegram
 pnpm --filter @chatmanager/api dev:worker   # queue worker (separate process)
 ```
 
+## Dashboard (`apps/web`, Next.js + Redux Toolkit)
+`pnpm --filter @chatmanager/web dev` (port 3001). Set `NEXT_PUBLIC_API_URL` (browser-reachable API address, default `http://localhost:3000`) and make the API's `DASHBOARD_ORIGIN` equal to the dashboard's origin (CORS + Socket.IO).
+- Done: login (shop + login + password), Inbox with live updates (Socket.IO), reply, ai/human/paused switch, read marks, older-message paging, reconnect gap-fill, mobile layout.
+- Coming: Leads, Products (import preview), Agent settings with playground (nav items are greyed out).
+- The JWT is kept in `localStorage` (simple; the tradeoff is that an XSS bug could read it, so customer text is only ever rendered as text). Sessions end at token expiry or on any 401. There are no refresh tokens yet.
+- Events are only hints: after every reconnect the list and the open chat are refetched, so nothing missed while offline is lost.
+
 ## Onboarding a shop (manual for now)
 ```
 MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
