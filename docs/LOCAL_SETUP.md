@@ -108,6 +108,7 @@ docker compose down -v     # also wipes the database (then redo steps 3, 5, 6)
 ```
 
 ## Troubleshooting
+- **`Nest can't resolve dependencies of ConversationsService (?, ...)`**: old `tsx watch` scripts (esbuild does not emit decorator metadata). Fixed: `dev`/`dev:worker` now run `node --watch -r @swc-node/register`. `git pull` and `pnpm install`, then restart.
 - **`Invalid environment` / zod error on start**: you forgot `set -a; source apps/api/.env; set +a` in that tab, or empty `INSTAGRAM_*` lines are still in `.env` (step 4).
 - **`ECONNREFUSED 5432/6379`**: Docker Desktop not running or `docker compose up -d` not done; check `docker compose ps`.
 - **Port already in use (5432/6379/3000/3001)**: stop the other program (`lsof -i :3000`) or change the port.
