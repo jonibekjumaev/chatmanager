@@ -1,5 +1,6 @@
 'use client';
 
+import { LogoMark } from '@/features/ui/Icons';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { login } from '@/features/auth/authSlice';
@@ -35,6 +36,7 @@ export default function LoginPage() {
   return (
     <main className="login">
       <form className="card" onSubmit={submit} aria-labelledby="login-title">
+        <LogoMark />
         <h1 id="login-title">Chat Manager</h1>
         <p className="muted">Do‘kon boshqaruv paneli</p>
         <label>

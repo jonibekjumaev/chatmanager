@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { EmptyState } from '@/features/ui/Icons';
 import { Modal } from '@/features/ui/Modal';
 import type { Audience, Campaign } from '@/lib/types';
 import { errorText } from '@/store/baseApi';
@@ -38,7 +39,10 @@ export function CampaignsPage() {
   return (
     <div className="page">
       <header className="pane-head">
-        <h2>Kampaniyalar</h2>
+        <h2>
+          Kampaniyalar
+          <span className="sub">Mijozlar guruhiga Telegram orqali aksiya yuboring</span>
+        </h2>
         {isOwner && (
           <div className="head-actions">
             <button onClick={() => setCreating(true)}>+ Kampaniya</button>
@@ -56,7 +60,7 @@ export function CampaignsPage() {
             <button onClick={() => q.refetch()}>Qayta urinish</button>
           </div>
         )}
-        {q.isSuccess && items.length === 0 && <p className="muted">Hali kampaniya yo‘q.</p>}
+        {q.isSuccess && items.length === 0 && <EmptyState title="Hali kampaniya yo‘q.">Yuqoridagi “+ Kampaniya” tugmasi bilan birinchisini yarating.</EmptyState>}
         <div className="cards">
           {items.map((c) => (
             <CampaignCard key={c.id} c={c} isOwner={isOwner} />
@@ -82,7 +86,7 @@ function CampaignCard({ c, isOwner }: { c: Campaign; isOwner: boolean }) {
     <article className="card-row">
       <div className="lead-top">
         <h3>{c.name}</h3>
-        <span className="small">{STATUS[c.status]}</span>
+        <span className={`status status-${c.status}`}>{STATUS[c.status]}</span>
         <span className="muted small">{audienceLabel(c.audience)}</span>
       </div>
       <p className="pre">{c.text}</p>

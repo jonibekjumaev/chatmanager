@@ -1,5 +1,6 @@
 'use client';
 
+import { Avatar } from '@/features/ui/Icons';
 import { displayName, MODE_LABEL, shortTime, CHANNEL_LABEL } from '@/lib/format';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { conversationSelectors, fetchConversations, fetchMoreConversations, inboxActions } from './inboxSlice';
@@ -34,6 +35,7 @@ export function ConversationList() {
               aria-current={c.id === selectedId ? 'true' : undefined}
               onClick={() => dispatch(inboxActions.select(c.id))}
             >
+              <Avatar name={displayName(c)} />
               <span className="conv-top">
                 <strong className="ellipsis">{displayName(c)}</strong>
                 <time className="muted small">{shortTime(c.lastMessageAt)}</time>

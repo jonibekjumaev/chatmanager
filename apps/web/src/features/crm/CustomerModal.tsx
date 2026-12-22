@@ -34,7 +34,7 @@ export function CustomerModal({ id, onClose }: { id: string; onClose: () => void
       {q.isError && <p role="alert" className="error">{errorText(q.error)}</p>}
       {c && (
         <div className="stack">
-          <p className="small">
+          <p className="summary">
             {c.orders} ta xarid, jami <b>{money(c.totalSpent)}</b>
             {c.segment && (
               <>
