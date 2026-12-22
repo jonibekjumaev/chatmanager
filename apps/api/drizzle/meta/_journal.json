@@ -15,6 +15,20 @@
       "when": 1797895731214,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797899129516,
+      "tag": "0002_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797899157428,
+      "tag": "0003_login_lookup",
+      "breakpoints": true
     }
   ]
 }

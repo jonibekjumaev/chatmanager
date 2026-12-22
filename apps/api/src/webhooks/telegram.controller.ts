@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Queue } from 'bullmq';
 import { loadEnv } from '../config/env';
 import { INBOUND_QUEUE_TOKEN } from '../queue/queue.module';
@@ -23,6 +24,7 @@ function safeEqual(a: string, b: string): boolean {
  * The webhook only verifies and enqueues, so Telegram gets 200 fast.
  * All parsing and database work happens in the worker.
  */
+@SkipThrottle() // Telegram's own IPs must never be rate limited; the secret header protects this route.
 @Controller('webhooks')
 export class TelegramWebhookController {
   private readonly secret = loadEnv().TELEGRAM_WEBHOOK_SECRET;

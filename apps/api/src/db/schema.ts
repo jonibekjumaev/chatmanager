@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -20,6 +21,7 @@ const tenantId = () =>
 export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
   plan: text('plan').notNull().default('trial'),
   status: text('status').notNull().default('active'),
   notifyChannel: text('notify_channel').notNull().default('telegram'),
@@ -79,6 +81,8 @@ export const conversations = pgTable(
     tenantId: tenantId(),
     channel: text('channel').notNull(),
     externalChatId: text('external_chat_id').notNull(),
+    /** Channel connection used to reply (Telegram business_connection_id). */
+    connectionId: text('connection_id').notNull(),
     contactId: uuid('contact_id')
       .notNull()
       .references(() => contacts.id),
@@ -98,14 +102,18 @@ export const messages = pgTable(
   'messages',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    /** Arrival order; used as the pagination / gap-fill cursor. */
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
     tenantId: tenantId(),
     conversationId: uuid('conversation_id')
       .notNull()
       .references(() => conversations.id),
     channel: text('channel').notNull(),
-    externalMessageId: text('external_message_id').notNull(),
+    /** Null for an outbound message until the channel confirms the send. */
+    externalMessageId: text('external_message_id'),
     direction: text('direction').notNull(), // in | out
     sentBy: text('sent_by').notNull(), // customer | ai | agent
+    status: text('status').notNull().default('received'), // received | pending | sent | failed
     text: text('text'),
     transcript: text('transcript'),
     attachments: jsonb('attachments'),
@@ -117,7 +125,7 @@ export const messages = pgTable(
     // Idempotency: a webhook retry can never create a duplicate.
     // Scoped by tenant too so one shop's ids cannot collide with another's.
     unique().on(t.tenantId, t.channel, t.externalMessageId),
-    index('messages_conversation_idx').on(t.conversationId, t.createdAt.desc()),
+    index('messages_conversation_idx').on(t.conversationId, t.seq.desc()),
   ],
 );
 

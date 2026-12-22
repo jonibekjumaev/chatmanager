@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { InboundMessage } from '@chatmanager/shared';
+import { toConversationDto, toMessageDto } from '../conversations/dto';
 import { DbService } from '../db/db.service';
 import { contacts, conversations, messages } from '../db/schema';
-import { and, eq } from 'drizzle-orm';
+import { EventsService } from '../events/events.service';
+import { eq } from 'drizzle-orm';
 
 export interface IngestResult {
   status: 'saved' | 'duplicate' | 'unknown_connection';
@@ -15,7 +17,10 @@ export interface IngestResult {
 export class IngestService {
   private readonly log = new Logger(IngestService.name);
 
-  constructor(private readonly dbs: DbService) {}
+  constructor(
+    private readonly dbs: DbService,
+    private readonly events: EventsService,
+  ) {}
 
   /** Save one inbound message. Safe to call twice with the same message. */
   async ingest(msg: InboundMessage, raw?: unknown): Promise<IngestResult> {
@@ -31,7 +36,7 @@ export class IngestService {
     }
 
     // 2. Everything else runs inside the tenant's RLS scope, in one transaction.
-    return this.dbs.withTenant(tenantId, async (tx) => {
+    const result = await this.dbs.withTenant(tenantId, async (tx) => {
       const [contact] = await tx
         .insert(contacts)
         .values({
@@ -44,7 +49,8 @@ export class IngestService {
           target: [contacts.tenantId, contacts.channel, contacts.externalUserId],
           set: { name: sql`coalesce(excluded.name, ${contacts.name})` },
         })
-        .returning({ id: contacts.id });
+        .returning();
+      const contactRow = contact;
 
       const [conv] = await tx
         .insert(conversations)
@@ -52,11 +58,12 @@ export class IngestService {
           tenantId,
           channel: msg.channel,
           externalChatId: msg.externalChatId,
+          connectionId: msg.connectionId,
           contactId: contact.id,
         })
         .onConflictDoUpdate({
           target: [conversations.tenantId, conversations.channel, conversations.externalChatId],
-          set: { contactId: contact.id }, // no-op update so RETURNING gives the row
+          set: { contactId: contact.id, connectionId: msg.connectionId }, // also refreshes the connection used to reply
         })
         .returning({ id: conversations.id });
 
@@ -69,28 +76,50 @@ export class IngestService {
           externalMessageId: msg.externalMessageId,
           direction: 'in',
           sentBy: 'customer',
+          status: 'received',
           text: msg.text,
           attachments: msg.attachments ?? null,
           raw: raw ?? null,
           createdAt: msg.sentAt,
         })
         .onConflictDoNothing()
-        .returning({ id: messages.id });
+        .returning();
 
       if (inserted.length === 0) {
-        return { status: 'duplicate', tenantId, conversationId: conv.id } as const;
+        return { status: 'duplicate' as const, tenantId, conversationId: conv.id };
       }
 
-      await tx
+      const [updatedConv] = await tx
         .update(conversations)
         .set({
           lastMessageAt: msg.sentAt,
           lastMessageText: msg.text ?? (msg.voice ? '[voice]' : '[attachment]'),
           unreadCount: sql`${conversations.unreadCount} + 1`,
         })
-        .where(and(eq(conversations.id, conv.id)));
+        .where(eq(conversations.id, conv.id))
+        .returning();
 
-      return { status: 'saved', tenantId, conversationId: conv.id } as const;
+      return {
+        status: 'saved' as const,
+        tenantId,
+        conversationId: conv.id,
+        message: toMessageDto(inserted[0]),
+        conversation: toConversationDto(updatedConv, contactRow),
+      };
     });
+
+    // Push to dashboards only after the transaction committed.
+    if (result.status === 'saved') {
+      await this.events.publish(tenantId, {
+        name: 'message:new',
+        data: { conversationId: result.conversationId, message: result.message },
+      });
+      await this.events.publish(tenantId, {
+        name: 'conversation:updated',
+        data: { conversation: result.conversation },
+      });
+      return { status: 'saved', tenantId, conversationId: result.conversationId };
+    }
+    return result;
   }
 }

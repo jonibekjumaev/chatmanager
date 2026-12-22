@@ -20,15 +20,16 @@ run('tenant isolation (RLS)', () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = appUrl;
     process.env.TELEGRAM_WEBHOOK_SECRET = 'test-secret-1';
+    process.env.JWT_SECRET = 'x'.repeat(40);
     const { DbService } = await import('../src/db/db.service');
     const { IngestService } = await import('../src/ingest/ingest.service');
     owner = new Pool({ connectionString: ownerUrl });
     dbs = new DbService();
-    ingest = new IngestService(dbs);
+    ingest = new IngestService(dbs, { publish: async () => undefined } as never);
 
     await owner.query('truncate tenants cascade');
-    A = (await owner.query(`insert into tenants(name) values ('A') returning id`)).rows[0].id;
-    B = (await owner.query(`insert into tenants(name) values ('B') returning id`)).rows[0].id;
+    A = (await owner.query(`insert into tenants(name, slug) values ('A', 'a') returning id`)).rows[0].id;
+    B = (await owner.query(`insert into tenants(name, slug) values ('B', 'b') returning id`)).rows[0].id;
     await owner.query(
       `insert into channel_connections(tenant_id, channel, connection_id) values ($1,'telegram','bcA'),($2,'telegram','bcB')`,
       [A, B],

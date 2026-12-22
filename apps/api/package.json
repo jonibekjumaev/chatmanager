@@ -10,6 +10,7 @@
     "start": "node dist/main.js",
     "start:worker": "node dist/worker.js",
     "test": "vitest run",
+    "provision": "tsx src/scripts/provision.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },
@@ -17,21 +18,33 @@
     "@chatmanager/shared": "workspace:*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/platform-socket.io": "^11.2.14",
+    "@nestjs/throttler": "^6.8.0",
+    "@nestjs/websockets": "^11.2.14",
     "bullmq": "^6.9.0",
     "drizzle-orm": "^0.44.0",
     "ioredis": "^6.2.0",
     "pg": "^8.13.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "socket.io": "^4.8.4",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@nestjs/testing": "^11.2.14",
+    "@swc/core": "^1.16.32",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.0",
+    "@types/supertest": "^7.2.1",
     "drizzle-kit": "^0.31.0",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2",
     "tsx": "^4.19.0",
     "typescript": "^5.9.0",
+    "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

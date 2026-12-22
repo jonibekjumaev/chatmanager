@@ -1,0 +1,62 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import IORedis from 'ioredis';
+import { REDIS } from '../queue/queue.module';
+
+export const EVENTS_CHANNEL = 'cm:events';
+
+export type RealtimeEvent =
+  | { name: 'message:new'; data: { conversationId: string; message: MessageDto } }
+  | { name: 'message:updated'; data: { conversationId: string; message: MessageDto } }
+  | { name: 'conversation:updated'; data: { conversation: ConversationDto } };
+
+export interface MessageDto {
+  id: string;
+  seq: number;
+  conversationId: string;
+  direction: string;
+  sentBy: string;
+  text: string | null;
+  transcript: string | null;
+  attachments: unknown;
+  status: string;
+  createdAt: string;
+}
+export interface ConversationDto {
+  id: string;
+  channel: string;
+  mode: string;
+  lastMessageAt: string | null;
+  lastMessageText: string | null;
+  unreadCount: number;
+  contact: { id: string; name: string | null; phone: string | null };
+}
+
+export interface EventEnvelope {
+  tenantId: string;
+  event: RealtimeEvent;
+}
+
+/**
+ * Fan-out between processes. The worker and any API instance publish to Redis;
+ * every API instance subscribes and pushes to its own Socket.IO clients.
+ * This is the "Redis adapter" from the architecture doc, and it also covers
+ * events produced by the worker, which has no sockets of its own.
+ *
+ * Call publish() only AFTER the database transaction has committed.
+ * A failed publish must never fail the request: the database is the source
+ * of truth and clients fill the gap on reconnect.
+ */
+@Injectable()
+export class EventsService {
+  private readonly log = new Logger(EventsService.name);
+  constructor(@Inject(REDIS) private readonly redis: IORedis) {}
+
+  async publish(tenantId: string, event: RealtimeEvent): Promise<void> {
+    try {
+      const envelope: EventEnvelope = { tenantId, event };
+      await this.redis.publish(EVENTS_CHANNEL, JSON.stringify(envelope));
+    } catch (err) {
+      this.log.warn(`publish failed: ${(err as Error).message}`);
+    }
+  }
+}

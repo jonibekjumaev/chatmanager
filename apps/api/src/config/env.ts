@@ -3,16 +3,25 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().default(3000),
   DATABASE_URL: z.string().url(),
-  TELEGRAM_WEBHOOK_SECRET: z.string().min(8),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
+  TELEGRAM_WEBHOOK_SECRET: z.string().min(8),
+  /** Bot API token used to send replies. Optional so the API can boot without it. */
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(12 * 60 * 60),
+  /** Dashboard origin allowed by CORS and Socket.IO. */
+  DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
 });
 export type Env = z.infer<typeof EnvSchema>;
 
-/** Validate process.env once at startup; crash early with a readable error. */
+/** Validate process.env once; crash early with a readable error. Cached. */
+let cached: Env | undefined;
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  if (source === process.env && cached) return cached;
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) {
     throw new Error(`Invalid environment: ${JSON.stringify(parsed.error.flatten().fieldErrors)}`);
   }
+  if (source === process.env) cached = parsed.data;
   return parsed.data;
 }
