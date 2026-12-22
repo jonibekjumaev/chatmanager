@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { toMessageDto } from '../conversations/dto';
 import { DbService } from '../db/db.service';
 import { conversations, messages } from '../db/schema';
 import { EventsService } from '../events/events.service';
-import { CHANNEL_SENDERS, ChannelSenders } from '../channels/sender/channel-sender';
+import { CHANNEL_SENDERS, ChannelSenders, PermanentSendError } from '../channels/sender/channel-sender';
 import { OutboundJob } from '../queue/queue.constants';
 
 @Injectable()
@@ -22,7 +22,7 @@ export class OutboundService {
    * Limitation: if the process dies after the channel accepted the message but before
    * we store the result, a retry sends it twice. Telegram offers no idempotency key.
    */
-  async deliver(job: OutboundJob): Promise<'sent' | 'skipped'> {
+  async deliver(job: OutboundJob): Promise<'sent' | 'skipped' | 'failed'> {
     const row = await this.dbs.withTenant(job.tenantId, async (tx) => {
       const [m] = await tx.select().from(messages).where(eq(messages.id, job.messageId));
       if (!m) return null;
@@ -35,11 +35,33 @@ export class OutboundService {
     const sender = this.senders[row.m.channel];
     if (!sender) throw new Error(`no sender configured for channel ${row.m.channel}`);
 
-    const { externalMessageId } = await sender.send({
-      connectionId: row.c.connectionId,
-      externalChatId: row.c.externalChatId,
-      text: row.m.text ?? '',
+    // When the customer last wrote: some channels (Instagram) only allow a reply for a limited time after that.
+    const lastInboundAt = await this.dbs.withTenant(job.tenantId, async (tx) => {
+      const [r] = await tx
+        .select({ at: sql<Date | null>`max(${messages.createdAt})` })
+        .from(messages)
+        .where(and(eq(messages.conversationId, row.c.id), eq(messages.direction, 'in')));
+      return r?.at ? new Date(r.at) : null;
     });
+
+    let externalMessageId: string;
+    try {
+      ({ externalMessageId } = await sender.send({
+        tenantId: job.tenantId,
+        sentBy: row.m.sentBy,
+        lastInboundAt,
+        connectionId: row.c.connectionId,
+        externalChatId: row.c.externalChatId,
+        text: row.m.text ?? '',
+      }));
+    } catch (err) {
+      if (err instanceof PermanentSendError) {
+        // Retrying cannot help: fail now and tell the owner why.
+        await this.markFailed(job, err.message);
+        return 'failed';
+      }
+      throw err;
+    }
 
     const [updated] = await this.dbs.withTenant(job.tenantId, (tx) =>
       tx
@@ -56,11 +78,11 @@ export class OutboundService {
   }
 
   /** Called when all retries are used up. */
-  async markFailed(job: OutboundJob): Promise<void> {
+  async markFailed(job: OutboundJob, reason?: string): Promise<void> {
     const [updated] = await this.dbs.withTenant(job.tenantId, (tx) =>
       tx
         .update(messages)
-        .set({ status: 'failed' })
+        .set({ status: 'failed', failReason: reason?.slice(0, 300) ?? null })
         .where(eq(messages.id, job.messageId))
         .returning(),
     );

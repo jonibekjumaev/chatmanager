@@ -17,6 +17,7 @@ export function toMessageDto(m: MessageRow): MessageDto {
     transcript: m.transcript,
     attachments: m.attachments,
     status: m.status,
+    failReason: m.failReason,
     createdAt: m.createdAt.toISOString(),
   };
 }

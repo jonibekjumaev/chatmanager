@@ -131,6 +131,8 @@ export const messages = pgTable(
     usage: jsonb('usage'),
     /** Idempotency key chosen by the dashboard for a human reply: a retry returns the same message. */
     clientKey: text('client_key'),
+    /** Why an outbound message could not be sent (shown to the owner), e.g. the Instagram 24h window. */
+    failReason: text('fail_reason'),
     createdAt: createdAt(),
   },
   (t) => [

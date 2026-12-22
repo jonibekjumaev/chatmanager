@@ -181,6 +181,7 @@ function Bubble({ m }: { m: Message }) {
         {m.status === 'pending' && ' · yuborilmoqda…'}
         {m.status === 'failed' && ' · yuborilmadi'}
       </span>
+      {m.status === 'failed' && m.failReason && <span className="fail-reason small">{m.failReason}</span>}
     </div>
   );
 }

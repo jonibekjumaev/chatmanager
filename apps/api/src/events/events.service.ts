@@ -34,6 +34,8 @@ export interface MessageDto {
   transcript: string | null;
   attachments: unknown;
   status: string;
+  /** Why an outbound message failed (null otherwise). */
+  failReason: string | null;
   createdAt: string;
 }
 export interface ConversationDto {

@@ -10,6 +10,7 @@ import { OutboundService } from './outbound/outbound.service';
 import { QueueModule } from './queue/queue.module';
 import { IngestModule } from './ingest/ingest.module';
 import { IngestService } from './ingest/ingest.service';
+import { instagramToInbound, InstagramJobPayload } from './channels/instagram/instagram.adapter';
 import { telegramToInbound, TelegramUpdate } from './channels/telegram/telegram.adapter';
 import { CatalogSearchModule } from './catalog/catalog-search.module';
 import { EmbeddingService } from './catalog/embedding/embedding.service';
@@ -70,6 +71,11 @@ async function bootstrap() {
   const worker = new Worker<InboundJob>(
     INBOUND_QUEUE,
     async (job) => {
+      if (job.data.channel === 'instagram') {
+        const msg = instagramToInbound(job.data.update as InstagramJobPayload);
+        if (!msg) return { status: 'ignored' };
+        return ingest.ingest(msg, job.data.update);
+      }
       const update = job.data.update as TelegramUpdate;
       // "/start <token>" from the owner connects their chat for notifications.
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
@@ -138,7 +144,7 @@ async function bootstrap() {
     log.error(`outbound ${job?.id} failed: ${err.message}`);
     // Out of retries: tell the dashboard the message did not go out.
     if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
-      outbound.markFailed(job.data).catch((e) => log.error(`markFailed: ${e.message}`));
+      outbound.markFailed(job.data, err.message).catch((e) => log.error(`markFailed: ${e.message}`));
     }
   });
   const notifyWorker = new Worker<NotifyJob>(NOTIFY_QUEUE, (job) => notifier.deliver(job.data), {

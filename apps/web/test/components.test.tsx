@@ -176,6 +176,19 @@ describe('chat panel', () => {
     expect(calls.filter((c) => c.method === 'POST')[2]!.headers?.['Idempotency-Key']).not.toBe(keys[0]);
   });
 
+  it('shows why a message was not sent (e.g. the Instagram window)', async () => {
+    await open({
+      routes: {
+        'GET /conversations/c1/messages': () => ({
+          items: [msg({ id: 'm1', seq: 1 }), msg({ id: 'o1', seq: 2, direction: 'out', sentBy: 'ai', status: 'failed', text: 'Javob', failReason: 'Instagram 24 soatlik oynasi yopilgan' })],
+          hasMore: false,
+        }),
+      },
+    }).catch(() => undefined);
+    expect(await screen.findByText('Instagram 24 soatlik oynasi yopilgan')).toBeInTheDocument();
+    expect(screen.getByText(/yuborilmadi/)).toBeInTheDocument();
+  });
+
   it('Shift+Enter adds a line instead of sending, and empty text cannot be sent', async () => {
     const { calls } = await open();
     const box = screen.getByLabelText('Xabar');

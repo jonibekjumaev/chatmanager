@@ -6,7 +6,7 @@ export const NOTIFY_QUEUE = 'owner-notify';
 export const STT_QUEUE = 'stt';
 
 export interface InboundJob {
-  channel: 'telegram';
+  channel: 'telegram' | 'instagram';
   /** Raw platform payload. Parsing happens in the worker, never in the webhook. */
   update: unknown;
 }

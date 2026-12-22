@@ -44,6 +44,14 @@ const EnvSchema = z.object({
   /** Longer or bigger voice messages are not transcribed (cost and abuse limit). */
   STT_MAX_SECONDS: z.coerce.number().int().positive().default(120),
   STT_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
+  /**
+   * Instagram (Meta). Without INSTAGRAM_APP_SECRET the webhook answers 503. Page/account access
+   * tokens are stored encrypted with SECRETS_KEY (32 random bytes, base64: `openssl rand -base64 32`).
+   */
+  INSTAGRAM_APP_SECRET: z.string().min(8).optional(),
+  INSTAGRAM_VERIFY_TOKEN: z.string().min(8).optional(),
+  INSTAGRAM_GRAPH_BASE: z.string().url().default('https://graph.facebook.com/v21.0'),
+  SECRETS_KEY: z.string().optional(),
   /** Dashboard origin allowed by CORS and Socket.IO. */
   DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
 });

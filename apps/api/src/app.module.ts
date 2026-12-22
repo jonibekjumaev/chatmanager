@@ -15,6 +15,7 @@ import { NotifySettingsModule } from './notifications/notify-settings.module';
 import { HealthController } from './health/health.controller';
 import { QueueModule } from './queue/queue.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { InstagramWebhookController } from './webhooks/instagram.controller';
 import { TelegramWebhookController } from './webhooks/telegram.controller';
 
 @Module({
@@ -38,7 +39,7 @@ import { TelegramWebhookController } from './webhooks/telegram.controller';
     // The playground needs the agent; the Anthropic client is only created when AI is switched on.
     ...(loadEnv().AI_ENABLED ? [AgentModule] : []),
   ],
-  controllers: [HealthController, TelegramWebhookController, AgentConfigController],
+  controllers: [HealthController, TelegramWebhookController, InstagramWebhookController, AgentConfigController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

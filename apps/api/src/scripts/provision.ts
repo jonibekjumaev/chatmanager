@@ -3,12 +3,14 @@
  *
  *   MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
  *     --slug termiz-tort --name "Termiz Tort" --login owner --password '...' \
- *     [--telegram-connection <business_connection_id>] [--owner-chat <telegram chat id>]
+ *     [--telegram-connection <business_connection_id>] [--owner-chat <telegram chat id>] \
+ *     [--instagram-account <instagram account id>]   (access token from env INSTAGRAM_ACCESS_TOKEN, key SECRETS_KEY)
  *
  * Runs as the table owner (RLS does not apply to it), in one transaction.
  */
 import { Pool } from 'pg';
 import { hashPassword } from '../auth/password';
+import { encryptSecret } from '../crypto/secrets';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -51,6 +53,16 @@ async function main() {
       await client.query(
         `insert into channel_connections (tenant_id, channel, connection_id) values ($1, 'telegram', $2)`,
         [tenantId, connection],
+      );
+    }
+    const igAccount = arg('instagram-account');
+    if (igAccount) {
+      // The token never goes on the command line (shell history): it comes from the environment.
+      const token = process.env.INSTAGRAM_ACCESS_TOKEN;
+      if (!token) throw new Error('INSTAGRAM_ACCESS_TOKEN is required with --instagram-account');
+      await client.query(
+        `insert into channel_connections (tenant_id, channel, connection_id, token_encrypted) values ($1, 'instagram', $2, $3)`,
+        [tenantId, igAccount, encryptSecret(token, process.env.SECRETS_KEY)],
       );
     }
     await client.query('commit');

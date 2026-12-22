@@ -21,6 +21,8 @@ export interface Message {
   transcript: string | null;
   attachments: unknown;
   status: 'received' | 'pending' | 'sent' | 'failed' | string;
+  /** Why an outbound message was not sent (e.g. the Instagram 24-hour window). */
+  failReason?: string | null;
   createdAt: string;
 }
 
