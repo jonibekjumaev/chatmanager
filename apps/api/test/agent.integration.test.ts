@@ -35,6 +35,7 @@ run('AI agent', () => {
   let queued: { tenantId: string; messageId: string }[];
   let dbs: import('../src/db/db.service').DbService;
   let AgentService: typeof import('../src/agent/agent.service').AgentService;
+  let ProductSearchService: typeof import('../src/catalog/search.service').ProductSearchService;
 
   const make = (llm: LlmClient, maxSteps = 6) =>
     new AgentService(
@@ -43,6 +44,7 @@ run('AI agent', () => {
       llm,
       { add: async (_n: string, d: { tenantId: string; messageId: string }) => void queued.push(d) } as never,
       { historyLimit: 20, maxSteps, maxTokens: 1000 },
+      new ProductSearchService(dbs, null),
     );
   const job = () => ({ tenantId: A, conversationId: conv, triggerSeq: trigger });
   const q = async <T = any>(sql: string, p: unknown[] = []) => (await owner.query(sql, p)).rows as T[];
@@ -52,6 +54,7 @@ run('AI agent', () => {
     process.env.TELEGRAM_WEBHOOK_SECRET = 'test-secret-1';
     process.env.JWT_SECRET = 'x'.repeat(40);
     ({ AgentService } = await import('../src/agent/agent.service'));
+    ({ ProductSearchService } = await import('../src/catalog/search.service'));
     const { DbService } = await import('../src/db/db.service');
     dbs = new DbService();
     owner = new Pool({ connectionString: ownerUrl });
@@ -61,10 +64,10 @@ run('AI agent', () => {
     for (const t of [A, B]) {
       await owner.query(`insert into agent_configs(tenant_id, business_name, rules) values ($1, 'Shop', '["Delivery in Termiz"]')`, [t]);
     }
-    productA = (await q(`insert into products(tenant_id, name, category, price, allergens, description) values ($1,'Praga tort','cake',250000,'{nuts}','Chocolate cake') returning id`, [A]))[0].id;
-    await owner.query(`insert into products(tenant_id, name, category, price, allergens) values ($1,'Napoleon tort','cake',180000,'{gluten}')`, [A]);
-    await owner.query(`insert into products(tenant_id, name, category, price) values ($1,'Medovik tort','cake',150000)`, [A]);
-    productB = (await q(`insert into products(tenant_id, name, category, price) values ($1,'Praga tort','cake',999) returning id`, [B]))[0].id;
+    productA = (await q(`insert into products(tenant_id, name, import_key, content_hash, category, price, allergens, description) values ($1,'Praga tort','praga tort','h','cake',250000,'{nuts}','Chocolate cake') returning id`, [A]))[0].id;
+    await owner.query(`insert into products(tenant_id, name, import_key, content_hash, category, price, allergens) values ($1,'Napoleon tort','napoleon tort','h','cake',180000,'{gluten}')`, [A]);
+    await owner.query(`insert into products(tenant_id, name, import_key, content_hash, category, price) values ($1,'Medovik tort','medovik tort','h','cake',150000)`, [A]);
+    productB = (await q(`insert into products(tenant_id, name, import_key, content_hash, category, price) values ($1,'Praga tort','praga tort','h','cake',999) returning id`, [B]))[0].id;
   });
 
   afterAll(async () => {

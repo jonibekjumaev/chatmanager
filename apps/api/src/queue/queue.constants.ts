@@ -1,6 +1,7 @@
 export const INBOUND_QUEUE = 'inbound';
 export const OUTBOUND_QUEUE = 'outbound';
 export const AI_QUEUE = 'ai-reply';
+export const EMBED_QUEUE = 'embed-products';
 
 export interface InboundJob {
   channel: 'telegram';
@@ -20,4 +21,9 @@ export interface AiJob {
   conversationId: string;
   /** seq of the customer message that triggered this job; newer messages supersede it. */
   triggerSeq: number;
+}
+
+/** Embed every product of this shop whose text changed since it was last embedded. */
+export interface EmbedJob {
+  tenantId: string;
 }

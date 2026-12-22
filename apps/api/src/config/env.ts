@@ -18,6 +18,11 @@ const EnvSchema = z.object({
   AI_DEBOUNCE_MS: z.coerce.number().int().min(0).default(2500),
   AI_HISTORY_LIMIT: z.coerce.number().int().min(1).max(50).default(20),
   AI_MAX_STEPS: z.coerce.number().int().min(1).max(10).default(6),
+  /** Semantic product search. Needs an embeddings provider key; without it search is keyword-only. */
+  EMBEDDINGS_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  VOYAGE_API_KEY: z.string().optional(),
+  /** Must produce EMBEDDING_DIMENSIONS (1024) numbers; changing the model re-embeds the catalog. */
+  EMBEDDING_MODEL: z.string().default('voyage-3.5'),
   /** Dashboard origin allowed by CORS and Socket.IO. */
   DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
 });

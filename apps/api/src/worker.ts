@@ -11,11 +11,15 @@ import { QueueModule } from './queue/queue.module';
 import { IngestModule } from './ingest/ingest.module';
 import { IngestService } from './ingest/ingest.service';
 import { telegramToInbound, TelegramUpdate } from './channels/telegram/telegram.adapter';
+import { CatalogSearchModule } from './catalog/catalog-search.module';
+import { EmbeddingService } from './catalog/embedding/embedding.service';
 import { AgentModule } from './agent/agent.module';
 import { AgentService } from './agent/agent.service';
 import {
   AI_QUEUE,
   AiJob,
+  EMBED_QUEUE,
+  EmbedJob,
   INBOUND_QUEUE,
   InboundJob,
   OUTBOUND_QUEUE,
@@ -24,6 +28,7 @@ import {
 import { loadEnv } from './config/env';
 
 const aiEnabled = loadEnv().AI_ENABLED;
+const embeddingsEnabled = loadEnv().EMBEDDINGS_ENABLED;
 @Module({
   imports: [
     DbModule,
@@ -31,6 +36,7 @@ const aiEnabled = loadEnv().AI_ENABLED;
     EventsModule,
     IngestModule,
     OutboundModule,
+    CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
     ...(aiEnabled ? [AgentModule as DynamicModule | typeof AgentModule] : []),
   ],
@@ -72,6 +78,15 @@ async function bootstrap() {
     log.log('AI reply worker started');
   }
 
+  let embedWorker: Worker<EmbedJob> | undefined;
+  if (embeddingsEnabled) {
+    const embeddings = app.get(EmbeddingService);
+    // One at a time: embedding is rate-limited by the provider and the job is idempotent anyway.
+    embedWorker = new Worker<EmbedJob>(EMBED_QUEUE, (job) => embeddings.embedStale(job.data.tenantId), { connection, concurrency: 1 });
+    embedWorker.on('failed', (job, err) => log.error(`embed ${job?.id} failed: ${err.message}`));
+    log.log('embedding worker started');
+  }
+
   const outboundWorker = new Worker<OutboundJob>(
     OUTBOUND_QUEUE,
     (job) => outbound.deliver(job.data),
@@ -87,7 +102,7 @@ async function bootstrap() {
   log.log('worker started');
 
   const stop = async () => {
-    await Promise.all([worker.close(), outboundWorker.close(), aiWorker?.close()]);
+    await Promise.all([worker.close(), outboundWorker.close(), aiWorker?.close(), embedWorker?.close()]);
     connection.disconnect();
     await app.close();
   };

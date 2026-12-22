@@ -8,6 +8,7 @@ import { EventsService } from '../events/events.service';
 import { LLM_CLIENT, LlmClient, LlmMessage, LlmUsage } from '../llm/llm.client';
 import { AiJob, OutboundJob } from '../queue/queue.constants';
 import { OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module';
+import { ProductSearchService } from '../catalog/search.service';
 import { toLlmHistory } from './history';
 import { buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
 import { TOOL_DEFINITIONS, ToolExecutor } from './tools';
@@ -42,6 +43,7 @@ export class AgentService {
     @Inject(LLM_CLIENT) private readonly llm: LlmClient,
     @Inject(OUTBOUND_QUEUE_TOKEN) private readonly outbound: Queue<OutboundJob>,
     @Inject(AGENT_OPTIONS) private readonly opts: AgentOptions,
+    private readonly search: ProductSearchService,
   ) {}
 
   async reply(job: AiJob): Promise<AiResult> {
@@ -80,7 +82,7 @@ export class AgentService {
         state.handedOff = true;
         state.handoffReason = reason;
       },
-    });
+    }, this.search);
     const run = await this.runLoop(buildSystemPrompt(start.config), start.history, tools);
 
     if (run.kind === 'failed') {

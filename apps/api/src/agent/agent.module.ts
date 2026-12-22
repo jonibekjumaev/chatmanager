@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { CatalogSearchModule } from '../catalog/catalog-search.module';
 import { loadEnv } from '../config/env';
 import { AnthropicLlmClient } from '../llm/anthropic.client';
 import { LLM_CLIENT } from '../llm/llm.client';
 import { AGENT_OPTIONS, AgentOptions, AgentService } from './agent.service';
 
 @Module({
+  imports: [CatalogSearchModule],
   providers: [
     {
       provide: LLM_CLIENT,

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { DbService } from '../db/db.service';
 import { contacts, conversations, leads, products } from '../db/schema';
 import { EventsService, LeadDto } from '../events/events.service';
+import { ProductSearchService } from '../catalog/search.service';
 import { normalizeUzPhone } from '../leads/phone';
 import type { LlmTool } from '../llm/llm.client';
 
@@ -94,14 +95,7 @@ const HandoffInput = z.object({ reason: z.string().trim().min(1).max(300) });
 const ok = (data: unknown): ToolOutcome => ({ content: JSON.stringify(data) });
 const fail = (message: string): ToolOutcome => ({ content: JSON.stringify({ error: message }), isError: true });
 
-function escapeLike(s: string) {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
-/** Lowercase keywords of 2+ letters/digits; works for Latin and Cyrillic. */
-export function keywords(query: string): string[] {
-  return [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 6);
-}
+export { keywords } from '../catalog/search.service';
 
 type ProductRow = typeof products.$inferSelect;
 function productView(p: ProductRow, full: boolean) {
@@ -125,6 +119,7 @@ export class ToolExecutor {
     private readonly events: EventsService,
     private readonly ctx: ToolContext,
     private readonly hooks: ToolHooks,
+    private readonly search: ProductSearchService,
   ) {}
 
   async run(name: string, input: unknown): Promise<ToolOutcome> {
@@ -153,31 +148,13 @@ export class ToolExecutor {
 
   private async searchProducts(raw: unknown): Promise<ToolOutcome> {
     const a = SearchInput.parse(raw);
-    const terms = keywords(a.query);
-    const match = (t: string) => {
-      const like = `%${escapeLike(t)}%`;
-      return sql`(case when (${products.name} ilike ${like} or ${products.category} ilike ${like} or ${products.description} ilike ${like} or coalesce(array_to_string(${products.tags}, ' '), '') ilike ${like}) then 1 else 0 end)`;
-    };
-    const score = terms.length ? sql.join(terms.map(match), sql` + `) : sql`0`;
-
-    const rows = await this.dbs.withTenant(this.ctx.tenantId, (tx) =>
-      tx
-        .select({ p: products, score: sql<number>`(${score})` })
-        .from(products)
-        .where(
-          and(
-            terms.length ? sql`(${score}) > 0` : undefined,
-            a.max_price !== undefined ? sql`${products.price} <= ${a.max_price}` : undefined,
-            a.category ? sql`${products.category} ilike ${escapeLike(a.category)}` : undefined,
-            a.exclude_allergens?.length
-              ? sql`not (lower(coalesce(${products.allergens}, '{}'::text[])::text)::text[] && ${toTextArray(a.exclude_allergens)})`
-              : undefined,
-          ),
-        )
-        .orderBy(sql`${products.isAvailable} desc`, sql`(${score}) desc`, products.name)
-        .limit(MAX_RESULTS),
-    );
-    return ok({ count: rows.length, products: rows.map((r) => productView(r.p, false)) });
+    const rows = await this.search.search(this.ctx.tenantId, {
+      query: a.query,
+      maxPrice: a.max_price,
+      category: a.category,
+      excludeAllergens: a.exclude_allergens,
+    }, MAX_RESULTS);
+    return ok({ count: rows.length, products: rows.map((p) => productView(p, false)) });
   }
 
   private async getProduct(raw: unknown): Promise<ToolOutcome> {
@@ -246,9 +223,4 @@ export class ToolExecutor {
     await this.hooks.handoff(a.reason);
     return ok({ ok: true, note: 'The conversation is now with the shop owner. Tell the customer a person will reply soon.' });
   }
-}
-
-/** Parameterised text[] literal for `&&`. */
-function toTextArray(values: string[]) {
-  return sql`array[${sql.join(values.map((v) => sql`${v.toLowerCase()}`), sql`, `)}]::text[]`;
 }

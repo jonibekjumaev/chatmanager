@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AgentConfigController } from './agent-config/agent-config.controller';
+import { CatalogModule } from './catalog/catalog.module';
 import { AuthModule } from './auth/auth.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { DbModule } from './db/db.module';
@@ -20,6 +21,7 @@ import { TelegramWebhookController } from './webhooks/telegram.controller';
     EventsModule,
     AuthModule,
     ConversationsModule,
+    CatalogModule,
     RealtimeModule,
   ],
   controllers: [HealthController, TelegramWebhookController, AgentConfigController],

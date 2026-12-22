@@ -9,7 +9,9 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -147,12 +149,17 @@ export const agentConfigs = pgTable('agent_configs', {
   createdAt: createdAt(),
 });
 
-// The `embedding vector` column is added with the catalog-import migration.
+export const EMBEDDING_DIMENSIONS = 1024;
+
 export const products = pgTable(
   'products',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     tenantId: tenantId(),
+    /** Optional shop code (article number). */
+    sku: text('sku'),
+    /** Identity for imports: the sku if there is one, else the normalised name. */
+    importKey: text('import_key').notNull(),
     name: text('name').notNull(),
     category: text('category'),
     price: numeric('price', { precision: 14, scale: 2 }),
@@ -163,9 +170,39 @@ export const products = pgTable(
     description: text('description'),
     images: text('images').array(),
     isAvailable: boolean('is_available').notNull().default(true),
+    /** Hash of the text that gets embedded; the embed job re-embeds when it differs from embeddingHash. */
+    contentHash: text('content_hash').notNull(),
+    embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }),
+    embeddingHash: text('embedding_hash'),
+    embeddingModel: text('embedding_model'),
+    embeddedAt: timestamp('embedded_at', { withTimezone: true }),
     createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('products_tenant_category_idx').on(t.tenantId, t.category)],
+  (t) => [
+    uniqueIndex('products_tenant_import_key_idx').on(t.tenantId, t.importKey),
+    index('products_tenant_category_idx').on(t.tenantId, t.category),
+    index('products_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
+  ],
+);
+
+/** A catalog file that was uploaded and is waiting for the owner to check and confirm it. */
+export const importBatches = pgTable(
+  'import_batches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    userId: uuid('user_id').references(() => users.id),
+    filename: text('filename').notNull(),
+    status: text('status').notNull().default('draft'), // draft | committed
+    headers: jsonb('headers').notNull(),
+    rows: jsonb('rows').notNull(), // string[][] exactly as read from the file
+    mapping: jsonb('mapping').notNull(), // { field: column index | null }
+    result: jsonb('result'),
+    createdAt: createdAt(),
+    committedAt: timestamp('committed_at', { withTimezone: true }),
+  },
+  (t) => [index('import_batches_tenant_idx').on(t.tenantId, t.createdAt.desc())],
 );
 
 export const leads = pgTable(
@@ -197,5 +234,6 @@ export const TENANT_SCOPED_TABLES = [
   'messages',
   'agent_configs',
   'products',
+  'import_batches',
   'leads',
 ] as const;

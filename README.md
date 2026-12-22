@@ -38,6 +38,18 @@ MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
 
 Socket.IO: connect with `auth: { token }`. Events: `message:new`, `message:updated`, `conversation:updated`. Emitted only after the DB commit; on reconnect call `messages?after=<last seq>`.
 
+## Product catalog (owner only, `Authorization: Bearer ...`)
+Import is three steps, and nothing touches the catalog until the last one:
+1. `POST /products/import` (multipart field `file`, .xlsx or CSV up to 5 MB / 5000 rows). The file type is detected from its content. Returns a preview: guessed column mapping (Uzbek, Russian and English headers), counts of new / updated / invalid rows, and every problem with its row number.
+2. `PUT /products/import/:id/mapping` `{ "mapping": { "name": 0, "price": 2, ... } }` if a column was guessed wrong. The file is not uploaded again.
+3. `POST /products/import/:id/commit` `{ "skipInvalid": false, "missing": "keep" | "unavailable" }`. One transaction: new products are created, changed ones updated, identical ones are not touched. Refused while rows have errors unless `skipInvalid` is true.
+
+A product is identified by its code (`sku`) if the file has one, otherwise by its normalised name, so re-importing an edited file updates instead of duplicating. An empty allergens cell means "unknown"; only an explicit "none" ("yo'q", "нет", "-") means "no allergens".
+
+`GET/POST /products`, `GET/PATCH/DELETE /products/:id` manage single products (staff may only toggle `isAvailable`). `POST /products/reindex` re-embeds everything out of date.
+
+Semantic search: set `EMBEDDINGS_ENABLED=true` and `VOYAGE_API_KEY`. The worker embeds new and changed products (only when their searchable text changed, not their price) and `search_products` merges keyword and vector results. Without it, search is keyword-only.
+
 ## AI agent
 Off by default. Set `AI_ENABLED=true` and Anthropic credentials (`ANTHROPIC_API_KEY`, or `ant auth login`) for the worker.
 - Every customer message queues a delayed job (`AI_DEBOUNCE_MS`); only the job of the newest message answers, so a burst gets one reply.

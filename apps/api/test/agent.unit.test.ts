@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toLlmHistory } from '../src/agent/history';
 import { buildSystemPrompt, MAX_CUSTOM_INSTRUCTIONS } from '../src/agent/prompt';
-import { keywords } from '../src/agent/tools';
+import { keywords } from '../src/catalog/search.service';
 import { normalizeUzPhone } from '../src/leads/phone';
 
 describe('normalizeUzPhone', () => {
