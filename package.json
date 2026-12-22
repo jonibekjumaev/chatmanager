@@ -1,0 +1,14 @@
+{
+  "name": "chatmanager",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "dev:api": "pnpm --filter @chatmanager/api dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
