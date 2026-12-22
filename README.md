@@ -93,6 +93,12 @@ Messages: a new lead (`create_lead`), and every handoff to a human (the model as
 
 Reliability: the notification row (`owner_notifications`) is written in the same transaction as the lead or handoff, so if that commits the owner is told eventually. A queue job delivers it (10 attempts, backoff up to ~30 min); a worker sweeper re-queues rows stuck in `pending` (Redis was down, worker died). Permanent errors (bot blocked, no chat connected) are not retried: the row becomes `failed` with the reason (`/notify-settings/history`) and the dashboard gets `notify:failed`. The same event never alerts twice (unique per kind + ref); the row is locked while sending. Known limit: a crash between Telegram accepting and our commit can send one message twice.
 
+## Owner replies typed in the Telegram app
+
+A business message whose sender is not the customer is sorted in the worker: with `sender_business_bot` it is our own bot's echo (ignored, already saved on send); without it the owner typed it on their phone. Those are saved (`out`, `sent_by=agent`, `via=channel_app`, shown as "Operator (telefondan)"), the chat switches to `human` and no AI job is queued. It is not a handoff, so no owner notification.
+
+**Not yet confirmed against real Telegram:** that the owner's own outgoing messages reach the bot as `business_message` updates at all. Start the worker (raw updates of the `owner` and `ignore` cases are logged at debug level, which Nest prints by default), write as a customer from another phone, then answer from the owner's phone and check `from`, `chat` and `sender_business_bot` in the log. **If no owner update ever arrives, replying from the phone does not stop the AI and takeover works only through the dashboard.** The code is harmless in that case.
+
 ## Tenant isolation
 Every tenant table has a row-level security policy on `app_tenant_id()`. The API connects as the non-owner role `chatmanager_app` (owners bypass RLS) and runs each request in `DbService.withTenant()`. With no tenant set, queries return zero rows. `resolve_tenant()` is the only cross-tenant lookup (webhook: connection id -> tenant).
 

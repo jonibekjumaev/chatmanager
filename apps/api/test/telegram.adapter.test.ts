@@ -15,7 +15,9 @@ const base = {
 
 describe('telegramToInbound', () => {
   it('maps a customer text message to the common shape', () => {
-    const m = telegramToInbound(base)!;
+    const c = telegramToInbound(base);
+    expect(c.kind).toBe('customer');
+    const m = (c as { message: import('@chatmanager/shared').InboundMessage }).message;
     expect(m).toMatchObject({
       channel: 'telegram',
       connectionId: 'bc1',
@@ -31,16 +33,31 @@ describe('telegramToInbound', () => {
     const u = structuredClone(base);
     delete (u.business_message as { text?: string }).text;
     Object.assign(u.business_message, { voice: { file_id: 'f1', duration: 4 } });
-    expect(telegramToInbound(u)!.voice).toEqual({ fileRef: 'f1', durationSec: 4 });
+    expect((telegramToInbound(u) as any).message.voice).toEqual({ fileRef: 'f1', durationSec: 4 });
   });
 
-  it('ignores messages typed by the owner', () => {
+  it('an owner message typed in the Telegram app is kind owner, with the customer as contact', () => {
     const u = structuredClone(base);
-    u.business_message.from.id = 999; // not the customer
-    expect(telegramToInbound(u)).toBeNull();
+    Object.assign(u.business_message, { from: { id: 999, first_name: 'Shop', username: 'owner' } });
+    const c = telegramToInbound(u);
+    expect(c.kind).toBe('owner');
+    const m = (c as any).message;
+    expect(m).toMatchObject({ externalChatId: '555', externalMessageId: '10', text: 'Praga torti narxi?', from: { externalUserId: '555' } });
+    // the owner's own name must never become the customer's contact name
+    expect(m.from.name).toBeUndefined();
+    expect(m.from.username).toBeUndefined();
   });
 
-  it('ignores non-business updates', () => {
-    expect(telegramToInbound({ update_id: 2 })).toBeNull();
+  it('ignores the echo of our own bot reply (sender_business_bot set)', () => {
+    const u = structuredClone(base);
+    Object.assign(u.business_message, { from: { id: 999 }, sender_business_bot: { id: 42, first_name: 'Bot' } });
+    expect(telegramToInbound(u)).toEqual({ kind: 'ignore', reason: 'own_bot_echo' });
+  });
+
+  it('ignores non-business updates and business messages without a connection', () => {
+    expect(telegramToInbound({ update_id: 2 })).toEqual({ kind: 'ignore', reason: 'not_business' });
+    const u = structuredClone(base);
+    delete (u.business_message as { business_connection_id?: string }).business_connection_id;
+    expect(telegramToInbound(u)).toEqual({ kind: 'ignore', reason: 'not_business' });
   });
 });

@@ -23,6 +23,8 @@ export interface Message {
   status: 'received' | 'pending' | 'sent' | 'failed' | string;
   /** Why an outbound message was not sent (e.g. the Instagram 24-hour window). */
   failReason?: string | null;
+  /** Where a human reply came from: dashboard | channel_app (owner's phone). */
+  via?: 'dashboard' | 'channel_app' | string | null;
   createdAt: string;
 }
 

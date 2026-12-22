@@ -36,6 +36,8 @@ export interface MessageDto {
   status: string;
   /** Why an outbound message failed (null otherwise). */
   failReason: string | null;
+  /** dashboard | channel_app for human replies, null otherwise. */
+  via: string | null;
   createdAt: string;
 }
 export interface ConversationDto {

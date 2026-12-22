@@ -89,9 +89,13 @@ async function bootstrap() {
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
       // "/start c_<token>" and "/stop" from a customer's private chat with the bot (marketing consent).
       if (await customerOptIn.tryHandle(update)) return { status: 'customer_optin' };
-      const msg = telegramToInbound(update);
-      if (!msg) return { status: 'ignored' };
-      return ingest.ingest(msg, update);
+      const c = telegramToInbound(update);
+      if (c.kind === 'customer') return ingest.ingest(c.message, update);
+      // Debug-log the raw update: whether the owner's own messages reach the bot at all
+      // still has to be confirmed against real Telegram (see README).
+      log.debug(`telegram ${c.kind === 'owner' ? 'owner message' : `ignored (${c.reason})`}: ${JSON.stringify(update)}`);
+      if (c.kind === 'owner') return ingest.ingestOwnerReply(c.message, update);
+      return { status: 'ignored' };
     },
     { connection, concurrency: 5 },
   );

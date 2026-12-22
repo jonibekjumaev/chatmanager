@@ -11,6 +11,8 @@ interface TgBusinessMessage {
   message_id: number;
   business_connection_id?: string;
   from?: TgUser;
+  /** Set when OUR bot sent this message on behalf of the business account. */
+  sender_business_bot?: TgUser;
   chat: { id: number };
   date: number;
   text?: string;
@@ -24,36 +26,47 @@ export interface TelegramUpdate {
   business_message?: TgBusinessMessage;
 }
 
-/**
- * Convert a Telegram update into the common InboundMessage.
- * Returns null for updates we deliberately ignore (not a business message,
- * or a message written by the shop owner rather than the customer).
- */
-export function telegramToInbound(update: TelegramUpdate): InboundMessage | null {
-  const m = update.business_message;
-  if (!m || !m.business_connection_id || !m.from) return null;
+export type TelegramClassified =
+  | { kind: 'customer'; message: InboundMessage }
+  /** The shop owner typed this in their own Telegram app. `message.from` is the customer (chat.id), not the owner. */
+  | { kind: 'owner'; message: InboundMessage }
+  | { kind: 'ignore'; reason: 'not_business' | 'own_bot_echo' };
 
-  // In a business chat, chat.id is the customer's user id. A message whose
-  // sender is someone else is the owner typing from their own app.
-  // (Whether those arrive at all is an open question in the architecture doc.)
-  if (m.from.id !== m.chat.id) return null;
+/**
+ * Sort a Telegram update into: a customer message, a reply the owner typed
+ * in the Telegram app, or something to ignore.
+ *
+ * In a business chat chat.id is the customer's user id. When from.id differs,
+ * the business account sent it: with sender_business_bot it was our bot (already
+ * saved when we sent it), without it the owner typed it on their phone.
+ */
+export function telegramToInbound(update: TelegramUpdate): TelegramClassified {
+  const m = update.business_message;
+  if (!m || !m.business_connection_id || !m.from) return { kind: 'ignore', reason: 'not_business' };
+
+  const fromCustomer = m.from.id === m.chat.id;
+  if (!fromCustomer && m.sender_business_bot) return { kind: 'ignore', reason: 'own_bot_echo' };
 
   const attachments: NonNullable<InboundMessage['attachments']> = [];
   const largestPhoto = m.photo?.at(-1);
   if (largestPhoto) attachments.push({ type: 'image', ref: largestPhoto.file_id });
   if (m.document) attachments.push({ type: 'file', ref: m.document.file_id });
 
-  const name = [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') || undefined;
+  // For an owner message the contact is still the customer (chat.id), never the owner.
+  const name = fromCustomer ? [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') || undefined : undefined;
 
-  return InboundMessageSchema.parse({
+  const message = InboundMessageSchema.parse({
     channel: 'telegram',
     connectionId: m.business_connection_id,
     externalChatId: String(m.chat.id),
     externalMessageId: String(m.message_id),
-    from: { externalUserId: String(m.from.id), name, username: m.from.username },
+    from: fromCustomer
+      ? { externalUserId: String(m.from.id), name, username: m.from.username }
+      : { externalUserId: String(m.chat.id) },
     text: m.text ?? m.caption,
     voice: m.voice ? { fileRef: m.voice.file_id, durationSec: m.voice.duration } : undefined,
     attachments: attachments.length ? attachments : undefined,
     sentAt: new Date(m.date * 1000),
   });
+  return { kind: fromCustomer ? 'customer' : 'owner', message };
 }

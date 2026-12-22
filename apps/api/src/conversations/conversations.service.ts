@@ -121,6 +121,7 @@ export class ConversationsService {
           channel: conv.channel,
           direction: 'out',
           sentBy: 'agent',
+          via: 'dashboard',
           status: 'pending',
           text,
           clientKey: clientKey ?? null,

@@ -146,6 +146,112 @@ export class IngestService {
 
     return { status: result.status, tenantId, conversationId: result.conv.id };
   }
+
+  /**
+   * The shop owner answered from their own Telegram app. Telegram already delivered it,
+   * so this only records it: message out/agent, chat switched to human mode. No queue,
+   * no AI job, no owner notification (the owner is in the chat themselves; this is not a handoff).
+   */
+  async ingestOwnerReply(msg: InboundMessage, raw?: unknown): Promise<IngestResult> {
+    const res = await this.dbs.db.execute<{ tenant_id: string | null }>(
+      sql`select resolve_tenant(${msg.channel}, ${msg.connectionId}) as tenant_id`,
+    );
+    const tenantId = res.rows[0]?.tenant_id;
+    if (!tenantId) {
+      this.log.warn(`No tenant for ${msg.channel} connection ${msg.connectionId}`);
+      return { status: 'unknown_connection' };
+    }
+
+    const result = await this.dbs.withTenant(tenantId, async (tx) => {
+      // msg.from is the customer (chat.id), never the owner.
+      const [contact] = await tx
+        .insert(contacts)
+        .values({ tenantId, channel: msg.channel, externalUserId: msg.from.externalUserId, name: msg.from.name })
+        .onConflictDoUpdate({
+          target: [contacts.tenantId, contacts.channel, contacts.externalUserId],
+          set: { name: sql`coalesce(excluded.name, ${contacts.name})` },
+        })
+        .returning();
+
+      // The owner may be the first to write: then the chat is created already in human mode.
+      await tx
+        .insert(conversations)
+        .values({
+          tenantId,
+          channel: msg.channel,
+          externalChatId: msg.externalChatId,
+          connectionId: msg.connectionId,
+          contactId: contact.id,
+          mode: 'human',
+        })
+        .onConflictDoUpdate({
+          target: [conversations.tenantId, conversations.channel, conversations.externalChatId],
+          set: { contactId: contact.id, connectionId: msg.connectionId },
+        });
+      // Row lock: serialises with an AI reply that is about to be saved (it re-checks the mode under the same lock).
+      const [conv] = await tx
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.tenantId, tenantId),
+            eq(conversations.channel, msg.channel),
+            eq(conversations.externalChatId, msg.externalChatId),
+          ),
+        )
+        .for('update');
+
+      const inserted = await tx
+        .insert(messages)
+        .values({
+          tenantId,
+          conversationId: conv.id,
+          channel: msg.channel,
+          externalMessageId: msg.externalMessageId,
+          direction: 'out',
+          sentBy: 'agent',
+          via: 'channel_app',
+          status: 'sent',
+          text: msg.text,
+          attachments: attachmentsOf(msg),
+          raw: raw ?? null,
+          createdAt: msg.sentAt,
+        })
+        .onConflictDoNothing()
+        .returning();
+      // A retry of an update we already recorded: nothing to change (the mode may have been given back to the AI since).
+      if (inserted.length === 0) return { status: 'duplicate' as const, conv };
+
+      const [updatedConv] = await tx
+        .update(conversations)
+        .set({
+          mode: 'human',
+          lastMessageAt: msg.sentAt,
+          lastMessageText: msg.text ?? (msg.voice ? '[voice]' : '[attachment]'),
+          unreadCount: 0,
+        })
+        .where(eq(conversations.id, conv.id))
+        .returning();
+      return {
+        status: 'saved' as const,
+        conv: updatedConv,
+        message: toMessageDto(inserted[0]),
+        conversation: toConversationDto(updatedConv, contact),
+      };
+    });
+
+    if (result.status === 'saved') {
+      await this.events.publish(tenantId, {
+        name: 'message:new',
+        data: { conversationId: result.conv.id, message: result.message },
+      });
+      await this.events.publish(tenantId, {
+        name: 'conversation:updated',
+        data: { conversation: result.conversation as ConversationDto },
+      });
+    }
+    return { status: result.status, tenantId, conversationId: result.conv.id };
+  }
 }
 
 /** Images/files as sent, plus the voice note (type 'voice') so the STT worker can fetch it. */

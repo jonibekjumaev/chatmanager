@@ -144,6 +144,8 @@ export const messages = pgTable(
     clientKey: text('client_key'),
     /** Why an outbound message could not be sent (shown to the owner), e.g. the Instagram 24h window. */
     failReason: text('fail_reason'),
+    /** Where a human reply was written: dashboard | channel_app (the owner's own Telegram app). Null otherwise. */
+    via: text('via'),
     createdAt: createdAt(),
   },
   (t) => [

@@ -174,7 +174,7 @@ function Bubble({ m }: { m: Message }) {
   const mine = m.direction === 'out';
   return (
     <div className={`bubble ${mine ? 'out' : 'in'}${m.status === 'failed' ? ' failed' : ''}`}>
-      {mine && <span className="who small">{WHO[m.sentBy] ?? m.sentBy}</span>}
+      {mine && <span className="who small">{m.sentBy === 'agent' && m.via === 'channel_app' ? 'Operator (telefondan)' : (WHO[m.sentBy] ?? m.sentBy)}</span>}
       <p>{messageBody(m)}</p>
       <span className="meta small">
         {shortTime(m.createdAt)}
