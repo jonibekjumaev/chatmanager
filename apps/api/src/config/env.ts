@@ -9,6 +9,15 @@ const EnvSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(12 * 60 * 60),
+  /** AI replies are off until explicitly enabled (needs Anthropic credentials). */
+  AI_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Architecture doc: cheapest model that passes quality tests. Swap here, not in code. */
+  LLM_MODEL: z.string().default('claude-haiku-5-5'),
+  LLM_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
+  /** Wait this long after a customer message so a burst of messages gets one reply. */
+  AI_DEBOUNCE_MS: z.coerce.number().int().min(0).default(2500),
+  AI_HISTORY_LIMIT: z.coerce.number().int().min(1).max(50).default(20),
+  AI_MAX_STEPS: z.coerce.number().int().min(1).max(10).default(6),
   /** Dashboard origin allowed by CORS and Socket.IO. */
   DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
 });

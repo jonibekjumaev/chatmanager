@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { Logger, Module } from '@nestjs/common';
+import { DynamicModule, Logger, Module } from '@nestjs/common';
 import { Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { DbModule } from './db/db.module';
@@ -11,10 +11,30 @@ import { QueueModule } from './queue/queue.module';
 import { IngestModule } from './ingest/ingest.module';
 import { IngestService } from './ingest/ingest.service';
 import { telegramToInbound, TelegramUpdate } from './channels/telegram/telegram.adapter';
-import { INBOUND_QUEUE, InboundJob, OUTBOUND_QUEUE, OutboundJob } from './queue/queue.constants';
+import { AgentModule } from './agent/agent.module';
+import { AgentService } from './agent/agent.service';
+import {
+  AI_QUEUE,
+  AiJob,
+  INBOUND_QUEUE,
+  InboundJob,
+  OUTBOUND_QUEUE,
+  OutboundJob,
+} from './queue/queue.constants';
 import { loadEnv } from './config/env';
 
-@Module({ imports: [DbModule, QueueModule, EventsModule, IngestModule, OutboundModule] })
+const aiEnabled = loadEnv().AI_ENABLED;
+@Module({
+  imports: [
+    DbModule,
+    QueueModule,
+    EventsModule,
+    IngestModule,
+    OutboundModule,
+    // Only load the AI agent (and its Anthropic client) when it is switched on.
+    ...(aiEnabled ? [AgentModule as DynamicModule | typeof AgentModule] : []),
+  ],
+})
 class WorkerModule {}
 
 /** Separate process from the API: same codebase, no HTTP server. */
@@ -38,6 +58,20 @@ async function bootstrap() {
   );
   worker.on('failed', (job, err) => log.error(`job ${job?.id} failed: ${err.message}`));
 
+  let aiWorker: Worker<AiJob> | undefined;
+  if (aiEnabled) {
+    const agent = app.get(AgentService);
+    aiWorker = new Worker<AiJob>(AI_QUEUE, (job) => agent.reply(job.data), { connection, concurrency: 5 });
+    aiWorker.on('failed', (job, err) => {
+      log.error(`ai ${job?.id} failed: ${err.message}`);
+      // Out of retries: do not leave the customer waiting, give the chat to a human.
+      if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+        agent.handleFailure(job.data, err).catch((e) => log.error(`handleFailure: ${e.message}`));
+      }
+    });
+    log.log('AI reply worker started');
+  }
+
   const outboundWorker = new Worker<OutboundJob>(
     OUTBOUND_QUEUE,
     (job) => outbound.deliver(job.data),
@@ -53,7 +87,7 @@ async function bootstrap() {
   log.log('worker started');
 
   const stop = async () => {
-    await Promise.all([worker.close(), outboundWorker.close()]);
+    await Promise.all([worker.close(), outboundWorker.close(), aiWorker?.close()]);
     connection.disconnect();
     await app.close();
   };

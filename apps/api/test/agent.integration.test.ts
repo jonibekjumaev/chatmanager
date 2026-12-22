@@ -1,0 +1,248 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Pool } from 'pg';
+import type { LlmClient, LlmRequest, LlmResponse } from '../src/llm/llm.client';
+
+// Needs a migrated database (TEST_OWNER_URL, TEST_APP_URL). No Redis or API key: the LLM,
+// the events and the queues are fakes, so this runs the real agent loop, tools and RLS.
+const ownerUrl = process.env.TEST_OWNER_URL;
+const appUrl = process.env.TEST_APP_URL;
+const run = ownerUrl && appUrl ? describe : describe.skip;
+
+const usage = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 50, cacheWriteTokens: 0 };
+const text = (t: string): LlmResponse => ({ content: [{ type: 'text', text: t }], stopReason: 'end_turn', usage, model: 'fake', raw: [] });
+const toolUse = (name: string, input: unknown, id = `tu_${Math.random()}`): LlmResponse => ({
+  content: [{ type: 'tool_use', id, name, input }], stopReason: 'tool_use', usage, model: 'fake', raw: [{ type: 'tool_use', id, name, input }],
+});
+
+class FakeLlm implements LlmClient {
+  calls: LlmRequest[] = [];
+  constructor(public script: (req: LlmRequest, n: number) => LlmResponse | Promise<LlmResponse>) {}
+  async complete(req: LlmRequest) {
+    this.calls.push(structuredClone(req));
+    return this.script(req, this.calls.length);
+  }
+}
+
+run('AI agent', () => {
+  let owner: Pool;
+  let A: string;
+  let B: string;
+  let conv: string;
+  let trigger: number;
+  let productA: string;
+  let productB: string;
+  let published: { name: string; data: any }[];
+  let queued: { tenantId: string; messageId: string }[];
+  let dbs: import('../src/db/db.service').DbService;
+  let AgentService: typeof import('../src/agent/agent.service').AgentService;
+
+  const make = (llm: LlmClient, maxSteps = 6) =>
+    new AgentService(
+      dbs,
+      { publish: async (_t: string, e: { name: string; data: unknown }) => void published.push(e as never) } as never,
+      llm,
+      { add: async (_n: string, d: { tenantId: string; messageId: string }) => void queued.push(d) } as never,
+      { historyLimit: 20, maxSteps, maxTokens: 1000 },
+    );
+  const job = () => ({ tenantId: A, conversationId: conv, triggerSeq: trigger });
+  const q = async <T = any>(sql: string, p: unknown[] = []) => (await owner.query(sql, p)).rows as T[];
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = appUrl;
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'test-secret-1';
+    process.env.JWT_SECRET = 'x'.repeat(40);
+    ({ AgentService } = await import('../src/agent/agent.service'));
+    const { DbService } = await import('../src/db/db.service');
+    dbs = new DbService();
+    owner = new Pool({ connectionString: ownerUrl });
+    await owner.query('truncate tenants cascade');
+    A = (await q(`insert into tenants(name, slug) values ('A','a') returning id`))[0].id;
+    B = (await q(`insert into tenants(name, slug) values ('B','b') returning id`))[0].id;
+    for (const t of [A, B]) {
+      await owner.query(`insert into agent_configs(tenant_id, business_name, rules) values ($1, 'Shop', '["Delivery in Termiz"]')`, [t]);
+    }
+    productA = (await q(`insert into products(tenant_id, name, category, price, allergens, description) values ($1,'Praga tort','cake',250000,'{nuts}','Chocolate cake') returning id`, [A]))[0].id;
+    await owner.query(`insert into products(tenant_id, name, category, price, allergens) values ($1,'Napoleon tort','cake',180000,'{gluten}')`, [A]);
+    await owner.query(`insert into products(tenant_id, name, category, price) values ($1,'Medovik tort','cake',150000)`, [A]);
+    productB = (await q(`insert into products(tenant_id, name, category, price) values ($1,'Praga tort','cake',999) returning id`, [B]))[0].id;
+  });
+
+  afterAll(async () => {
+    await owner.end();
+    await dbs.onModuleDestroy();
+  });
+
+  beforeEach(async () => {
+    published = [];
+    queued = [];
+    await owner.query('truncate messages, leads, conversations, contacts cascade');
+    const c = (await q(`insert into contacts(tenant_id, channel, external_user_id, name) values ($1,'telegram','1','Ali') returning id`, [A]))[0].id;
+    conv = (await q(
+      `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at, last_message_text)
+       values ($1,'telegram','1','bc',$2, now(), 'x') returning id`, [A, c]))[0].id;
+    trigger = Number((await q(
+      `insert into messages(tenant_id, conversation_id, channel, external_message_id, direction, sent_by, status, text)
+       values ($1,$2,'telegram','m1','in','customer','received','Praga tort narxi qancha?') returning seq`, [A, conv]))[0].seq);
+  });
+
+  it('answers with a plain reply, stores usage and config version, queues the send', async () => {
+    const llm = new FakeLlm(() => text('Salom! Praga tort 250 000 so\'m.'));
+    const r = await make(llm).reply(job());
+    expect(r.status).toBe('replied');
+    const [m] = await q(`select * from messages where direction='out'`);
+    expect(m).toMatchObject({ sent_by: 'ai', status: 'pending', config_version: 1 });
+    expect(m.usage).toMatchObject({ inputTokens: 100, outputTokens: 20, model: 'fake', steps: 1 });
+    expect(queued).toEqual([{ tenantId: A, messageId: m.id }]);
+    expect(published.map((e) => e.name)).toEqual(['ai:typing', 'message:new', 'conversation:updated']);
+    expect((await q(`select mode from conversations`))[0].mode).toBe('ai');
+    // The model got the shop's rules in the system prompt and the customer's text.
+    expect(llm.calls[0].system).toContain('Delivery in Termiz');
+    expect(llm.calls[0].messages).toEqual([{ role: 'user', content: 'Praga tort narxi qancha?' }]);
+  });
+
+  it('runs the tool loop: search_products sees only this shop\'s products', async () => {
+    const llm = new FakeLlm((_req, n) => (n === 1 ? toolUse('search_products', { query: 'praga' }) : text('250 000 so\'m')));
+    await make(llm).reply(job());
+    const result = JSON.parse((llm.calls[1].messages.at(-1)!.content as any)[0].content);
+    expect(result.count).toBe(1);
+    expect(result.products[0]).toMatchObject({ id: productA, price: '250000.00', allergens: ['nuts'] });
+    expect(JSON.stringify(result)).not.toContain('999');
+  });
+
+  it('search filters by price and allergen, and keeps unknown allergens visible as null', async () => {
+    let out: any;
+    const llm = new FakeLlm((req, n) => {
+      if (n === 1) return toolUse('search_products', { query: 'tort', max_price: 200000, exclude_allergens: ['Gluten'] });
+      out = JSON.parse((req.messages.at(-1)!.content as any)[0].content);
+      return text('ok');
+    });
+    await make(llm).reply(job());
+    expect(out.products.map((p: any) => p.name)).toEqual(['Medovik tort']);
+    expect(out.products[0].allergens).toBeNull();
+  });
+
+  it('get_product cannot read another shop\'s product', async () => {
+    let out: any;
+    const llm = new FakeLlm((req, n) => {
+      if (n === 1) return toolUse('get_product', { product_id: productB });
+      out = (req.messages.at(-1)!.content as any)[0];
+      return text('ok');
+    });
+    await make(llm).reply(job());
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain('not found');
+    expect(out.content).not.toContain('999');
+  });
+
+  it('create_lead saves a normalised lead once, updates the contact, publishes lead:new', async () => {
+    const call = () => toolUse('create_lead', { name: 'Ali', phone: '90 123 45 67', product_id: productA, note: '2 kg' });
+    let n2 = 0;
+    const llm = new FakeLlm((_r, n) => (n === 1 || n === 2 ? call() : (n2++, text('Rahmat!'))));
+    await make(llm).reply(job());
+    const leads = await q(`select * from leads`);
+    expect(leads).toHaveLength(1);
+    expect(leads[0]).toMatchObject({ phone: '+998901234567', name: 'Ali', product_id: productA, status: 'new' });
+    expect((await q(`select phone from contacts`))[0].phone).toBe('+998901234567');
+    expect(published.filter((e) => e.name === 'lead:new')).toHaveLength(1);
+  });
+
+  it('create_lead rejects an invalid phone and tells the model', async () => {
+    let out: any;
+    const llm = new FakeLlm((req, n) => {
+      if (n === 1) return toolUse('create_lead', { name: 'Ali', phone: '12345' });
+      out = (req.messages.at(-1)!.content as any)[0];
+      return text('Telefon raqamingizni qayta yuboring');
+    });
+    await make(llm).reply(job());
+    expect(out.isError).toBe(true);
+    expect(await q(`select 1 from leads`)).toHaveLength(0);
+  });
+
+  it('tool arguments are validated; the model gets an error, the loop goes on', async () => {
+    let out: any;
+    const llm = new FakeLlm((req, n) => {
+      if (n === 1) return toolUse('get_product', { product_id: 'not-a-uuid' });
+      out = (req.messages.at(-1)!.content as any)[0];
+      return text('ok');
+    });
+    expect((await make(llm).reply(job())).status).toBe('replied');
+    expect(out.isError).toBe(true);
+  });
+
+  it('handoff_to_human switches mode, stores the reason, and still sends the closing message', async () => {
+    const llm = new FakeLlm((_r, n) => (n === 1 ? toolUse('handoff_to_human', { reason: 'Customer complains' }) : text('Egamiz tez orada javob beradi.')));
+    const r = await make(llm).reply(job());
+    expect(r.status).toBe('replied');
+    expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'Customer complains' });
+    expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(1);
+  });
+
+  it('does not call the model when the chat is not in ai mode', async () => {
+    await owner.query(`update conversations set mode='human'`);
+    const llm = new FakeLlm(() => text('x'));
+    expect(await make(llm).reply(job())).toEqual({ status: 'skipped', reason: 'not_ai_mode' });
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('drops the reply when a human takes over while the model is thinking (race)', async () => {
+    const llm = new FakeLlm(async () => {
+      await owner.query(`update conversations set mode='human'`);
+      return text('late AI reply');
+    });
+    expect(await make(llm).reply(job())).toEqual({ status: 'dropped', reason: 'mode_changed' });
+    expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(0);
+    expect(queued).toHaveLength(0);
+  });
+
+  it('drops the reply when the customer writes again while the model is thinking', async () => {
+    const llm = new FakeLlm(async () => {
+      await owner.query(
+        `insert into messages(tenant_id, conversation_id, channel, external_message_id, direction, sent_by, status, text)
+         values ($1,$2,'telegram','m2','in','customer','received','yana savol')`, [A, conv]);
+      return text('stale reply');
+    });
+    expect(await make(llm).reply(job())).toEqual({ status: 'dropped', reason: 'superseded' });
+    expect(queued).toHaveLength(0);
+  });
+
+  it('an older job is superseded by a newer customer message without calling the model', async () => {
+    await owner.query(
+      `insert into messages(tenant_id, conversation_id, channel, external_message_id, direction, sent_by, status, text)
+       values ($1,$2,'telegram','m2','in','customer','received','yana')`, [A, conv]);
+    const llm = new FakeLlm(() => text('x'));
+    expect(await make(llm).reply(job())).toEqual({ status: 'skipped', reason: 'superseded' });
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('a retried job never answers twice', async () => {
+    const llm = new FakeLlm(() => text('Salom'));
+    const svc = make(llm);
+    expect((await svc.reply(job())).status).toBe('replied');
+    expect(await svc.reply(job())).toEqual({ status: 'skipped', reason: 'already_answered' });
+    expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(1);
+  });
+
+  it.each([['refusal'], ['max_tokens']] as const)('hands off instead of sending a %s response', async (stopReason) => {
+    const llm = new FakeLlm(() => ({ ...text('partial'), stopReason }));
+    const r = await make(llm).reply(job());
+    expect(r.status).toBe('handed_off');
+    expect((await q(`select mode from conversations`))[0].mode).toBe('human');
+    expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(0);
+  });
+
+  it('hands off when the model loops on tools forever', async () => {
+    const llm = new FakeLlm(() => toolUse('search_products', { query: 'tort' }));
+    const r = await make(llm, 3).reply(job());
+    expect(r).toMatchObject({ status: 'handed_off' });
+    expect(llm.calls).toHaveLength(3);
+  });
+
+  it('propagates an LLM outage (so the queue retries) and handleFailure gives the chat to a human', async () => {
+    const llm = new FakeLlm(() => { throw new Error('529 overloaded'); });
+    const svc = make(llm);
+    await expect(svc.reply(job())).rejects.toThrow('overloaded');
+    expect((await q(`select mode from conversations`))[0].mode).toBe('ai');
+    await svc.handleFailure(job(), new Error('529 overloaded'));
+    expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'The AI assistant was unavailable' });
+  });
+});

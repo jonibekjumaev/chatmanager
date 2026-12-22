@@ -34,8 +34,17 @@ MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
 | POST | `/conversations/:id/messages` | `{text}`; saved as pending, switches to human mode, queued |
 | PATCH | `/conversations/:id/mode` | `{mode: ai\|human\|paused}` |
 | POST | `/conversations/:id/read` | clears unread count |
+| GET / PUT | `/agent-config` | the shop's rules; PUT is owner-only and bumps `version` |
 
 Socket.IO: connect with `auth: { token }`. Events: `message:new`, `message:updated`, `conversation:updated`. Emitted only after the DB commit; on reconnect call `messages?after=<last seq>`.
+
+## AI agent
+Off by default. Set `AI_ENABLED=true` and Anthropic credentials (`ANTHROPIC_API_KEY`, or `ant auth login`) for the worker.
+- Every customer message queues a delayed job (`AI_DEBOUNCE_MS`); only the job of the newest message answers, so a burst gets one reply.
+- The worker builds the prompt (`src/agent/prompt.ts` platform rules + the shop's `agent_configs`), runs the model with the tools `search_products`, `get_product`, `create_lead`, `handoff_to_human`, and saves the reply as a pending message that the outbound queue sends.
+- Right before saving, the conversation row is locked and the mode and newest message are re-checked, so a reply is never sent after a human took over or the customer wrote again.
+- If the model refuses, runs out of tokens, loops, or the LLM is down after all retries, the chat is handed to a human instead of staying silent.
+- Model is `LLM_MODEL` (default `claude-haiku-5-5`, the "small model" of the architecture doc) behind the `LlmClient` interface; token usage and config version are stored on every AI message.
 
 ## Tenant isolation
 Every tenant table has a row-level security policy on `app_tenant_id()`. The API connects as the non-owner role `chatmanager_app` (owners bypass RLS) and runs each request in `DbService.withTenant()`. With no tenant set, queries return zero rows. `resolve_tenant()` is the only cross-tenant lookup (webhook: connection id -> tenant).

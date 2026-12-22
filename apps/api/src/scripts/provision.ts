@@ -41,6 +41,11 @@ async function main() {
       `insert into users (tenant_id, login, name, role, password_hash) values ($1, $2, $3, 'owner', $4)`,
       [tenantId, need('login'), arg('user-name') ?? need('name'), await hashPassword(password)],
     );
+    // Start with a working agent config so the AI can answer from day one.
+    await client.query(
+      `insert into agent_configs (tenant_id, business_name) values ($1, $2)`,
+      [tenantId, need('name')],
+    );
     const connection = arg('telegram-connection');
     if (connection) {
       await client.query(

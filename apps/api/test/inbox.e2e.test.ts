@@ -55,6 +55,7 @@ run('inbox API and realtime', () => {
     const mk = async (slug: string) => {
       const t = (await owner.query(`insert into tenants(name, slug) values ($1,$1) returning id`, [slug])).rows[0].id;
       await owner.query(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','Owner',$2)`, [t, hash]);
+      await owner.query(`insert into users(tenant_id, login, name, role, password_hash) values ($1,'agent','Agent','agent',$2)`, [t, hash]);
       const c = (await owner.query(`insert into contacts(tenant_id, channel, external_user_id, name) values ($1,'telegram','1','Ali') returning id`, [t])).rows[0].id;
       const conv = (await owner.query(
         `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at, last_message_text, unread_count)
@@ -238,6 +239,37 @@ run('inbox API and realtime', () => {
       await expect(svc.deliver({ tenantId: A, messageId: msg.id })).rejects.toThrow(/no sender/);
       await svc.markFailed({ tenantId: A, messageId: msg.id });
       expect((await owner.query(`select status from messages where id=$1`, [msg.id])).rows[0].status).toBe('failed');
+    });
+  });
+
+  describe('agent config', () => {
+    const body = { businessName: 'Termiz Tort', rules: ['Delivery in Termiz'], handoffConditions: ['Discount request'], workingHours: '09-20', customInstructions: 'Be brief.' };
+    const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+    it('is 404 until configured, then versions every change', async () => {
+      expect((await api().get('/agent-config').set(as(tokenA))).status).toBe(404);
+      const v1 = await api().put('/agent-config').set(as(tokenA)).send(body);
+      expect(v1.status).toBe(200);
+      expect(v1.body).toMatchObject({ businessName: 'Termiz Tort', version: 1, languages: ['uz', 'ru'] });
+      const v2 = await api().put('/agent-config').set(as(tokenA)).send({ ...body, tone: 'friendly' });
+      expect(v2.body).toMatchObject({ version: 2, tone: 'friendly' });
+      expect((await api().get('/agent-config').set(as(tokenA))).body.version).toBe(2);
+    });
+    it('is per shop', async () => {
+      expect((await api().get('/agent-config').set(as(tokenB))).status).toBe(404);
+    });
+    it('only the owner may change it', async () => {
+      const agentToken = (await login('shop-a', 'agent')).body.accessToken;
+      expect((await api().put('/agent-config').set(as(agentToken)).send(body)).status).toBe(403);
+      expect((await api().get('/agent-config').set(as(agentToken))).status).toBe(200);
+    });
+    it('validates input', async () => {
+      const bad = [
+        { ...body, customInstructions: 'x'.repeat(2001) },
+        { ...body, languages: ['en'] },
+        { ...body, businessName: '' },
+        { ...body, rules: Array(31).fill('r') },
+      ];
+      for (const b of bad) expect((await api().put('/agent-config').set(as(tokenA)).send(b)).status).toBe(400);
     });
   });
 

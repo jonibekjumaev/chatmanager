@@ -90,6 +90,8 @@ export const conversations = pgTable(
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
     lastMessageText: text('last_message_text'),
     unreadCount: integer('unread_count').notNull().default(0),
+    handoffReason: text('handoff_reason'),
+    handoffAt: timestamp('handoff_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -119,6 +121,8 @@ export const messages = pgTable(
     attachments: jsonb('attachments'),
     raw: jsonb('raw'),
     configVersion: integer('config_version'),
+    /** Token usage and model of an AI reply (cost control, per-tenant counters). */
+    usage: jsonb('usage'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -178,7 +182,10 @@ export const leads = pgTable(
     status: text('status').notNull().default('new'), // new | contacted | won | lost
     createdAt: createdAt(),
   },
-  (t) => [index('leads_tenant_created_idx').on(t.tenantId, t.createdAt.desc())],
+  (t) => [
+    index('leads_tenant_created_idx').on(t.tenantId, t.createdAt.desc()),
+    index('leads_conversation_idx').on(t.conversationId),
+  ],
 );
 
 /** Every table that carries tenant_id; the RLS migration enables policies on these. */

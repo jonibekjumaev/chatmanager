@@ -7,7 +7,20 @@ export const EVENTS_CHANNEL = 'cm:events';
 export type RealtimeEvent =
   | { name: 'message:new'; data: { conversationId: string; message: MessageDto } }
   | { name: 'message:updated'; data: { conversationId: string; message: MessageDto } }
-  | { name: 'conversation:updated'; data: { conversation: ConversationDto } };
+  | { name: 'conversation:updated'; data: { conversation: ConversationDto } }
+  | { name: 'lead:new'; data: { lead: LeadDto } }
+  | { name: 'ai:typing'; data: { conversationId: string } };
+
+export interface LeadDto {
+  id: string;
+  conversationId: string | null;
+  name: string;
+  phone: string;
+  productId: string | null;
+  note: string | null;
+  status: string;
+  createdAt: string;
+}
 
 export interface MessageDto {
   id: string;

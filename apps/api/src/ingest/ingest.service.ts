@@ -1,11 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Queue } from 'bullmq';
+import { and, eq, sql } from 'drizzle-orm';
 import { InboundMessage } from '@chatmanager/shared';
+import { loadEnv } from '../config/env';
 import { toConversationDto, toMessageDto } from '../conversations/dto';
 import { DbService } from '../db/db.service';
 import { contacts, conversations, messages } from '../db/schema';
-import { EventsService } from '../events/events.service';
-import { eq } from 'drizzle-orm';
+import { ConversationDto, EventsService, MessageDto } from '../events/events.service';
+import { AiJob } from '../queue/queue.constants';
+import { AI_QUEUE_TOKEN } from '../queue/queue.module';
 
 export interface IngestResult {
   status: 'saved' | 'duplicate' | 'unknown_connection';
@@ -20,6 +23,7 @@ export class IngestService {
   constructor(
     private readonly dbs: DbService,
     private readonly events: EventsService,
+    @Inject(AI_QUEUE_TOKEN) private readonly aiQueue: Queue<AiJob>,
   ) {}
 
   /** Save one inbound message. Safe to call twice with the same message. */
@@ -50,7 +54,6 @@ export class IngestService {
           set: { name: sql`coalesce(excluded.name, ${contacts.name})` },
         })
         .returning();
-      const contactRow = contact;
 
       const [conv] = await tx
         .insert(conversations)
@@ -65,7 +68,7 @@ export class IngestService {
           target: [conversations.tenantId, conversations.channel, conversations.externalChatId],
           set: { contactId: contact.id, connectionId: msg.connectionId }, // also refreshes the connection used to reply
         })
-        .returning({ id: conversations.id });
+        .returning();
 
       const inserted = await tx
         .insert(messages)
@@ -86,7 +89,19 @@ export class IngestService {
         .returning();
 
       if (inserted.length === 0) {
-        return { status: 'duplicate' as const, tenantId, conversationId: conv.id };
+        // A retry of a message we already have. Return the stored one so the caller
+        // can still make sure its AI job exists (the first attempt may have died before that).
+        const [existing] = await tx
+          .select()
+          .from(messages)
+          .where(
+            and(
+              eq(messages.tenantId, tenantId),
+              eq(messages.channel, msg.channel),
+              eq(messages.externalMessageId, msg.externalMessageId),
+            ),
+          );
+        return { status: 'duplicate' as const, conv, message: toMessageDto(existing), conversation: null };
       }
 
       const [updatedConv] = await tx
@@ -101,25 +116,41 @@ export class IngestService {
 
       return {
         status: 'saved' as const,
-        tenantId,
-        conversationId: conv.id,
+        conv: updatedConv,
         message: toMessageDto(inserted[0]),
-        conversation: toConversationDto(updatedConv, contactRow),
+        conversation: toConversationDto(updatedConv, contact),
       };
     });
 
-    // Push to dashboards only after the transaction committed.
+    // 3. After the commit: tell dashboards, then ask the AI to answer.
     if (result.status === 'saved') {
       await this.events.publish(tenantId, {
         name: 'message:new',
-        data: { conversationId: result.conversationId, message: result.message },
+        data: { conversationId: result.conv.id, message: result.message },
       });
       await this.events.publish(tenantId, {
         name: 'conversation:updated',
-        data: { conversation: result.conversation },
+        data: { conversation: result.conversation as ConversationDto },
       });
-      return { status: 'saved', tenantId, conversationId: result.conversationId };
     }
-    return result;
+    // Throws when the queue is down, so the inbound job is retried (and lands here as a duplicate).
+    if (result.conv.mode === 'ai') await this.enqueueAiReply(tenantId, result.conv.id, result.message);
+
+    return { status: result.status, tenantId, conversationId: result.conv.id };
+  }
+
+  private async enqueueAiReply(tenantId: string, conversationId: string, message: MessageDto) {
+    const env = loadEnv();
+    if (!env.AI_ENABLED) return;
+    await this.aiQueue.add(
+      'reply',
+      { tenantId, conversationId, triggerSeq: message.seq },
+      {
+        // Debounce: every customer message schedules a job, and only the job of the newest
+        // message answers (older ones see themselves superseded). Same id = no duplicate job.
+        delay: env.AI_DEBOUNCE_MS,
+        jobId: `ai-${message.id}`,
+      },
+    );
   }
 }
