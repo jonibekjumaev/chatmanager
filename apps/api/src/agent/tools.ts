@@ -13,6 +13,11 @@ export interface ToolContext {
   /** Both come from the conversation, never from model arguments (architecture doc guardrail). */
   tenantId: string;
   conversationId: string;
+  /**
+   * Playground: run the tools for real where it is harmless (search, product lookup) but
+   * never write a lead or alert anyone. The model gets the same answers it would in a chat.
+   */
+  dryRun?: boolean;
 }
 
 export interface ToolOutcome {
@@ -177,6 +182,14 @@ export class ToolExecutor {
       return fail('invalid phone number: ask the customer for an Uzbek number like +998 90 123 45 67');
     }
     const { tenantId, conversationId } = this.ctx;
+
+    if (this.ctx.dryRun) {
+      if (a.product_id) {
+        const [p] = await this.dbs.withTenant(tenantId, (tx) => tx.select({ id: products.id }).from(products).where(eq(products.id, a.product_id!)));
+        if (!p) return fail('product not found');
+      }
+      return ok({ ok: true, lead_id: 'playground-no-lead-saved', already_saved: false });
+    }
 
     const result = await this.dbs.withTenant(tenantId, async (tx) => {
       const [conv] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));

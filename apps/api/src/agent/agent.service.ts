@@ -11,7 +11,7 @@ import { NOTIFY_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module'
 import { dispatchNotification, recordNotification } from '../notifications/outbox';
 import { ProductSearchService } from '../catalog/search.service';
 import { toLlmHistory } from './history';
-import { buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
+import { AgentConfigInput, buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
 import { TOOL_DEFINITIONS, ToolExecutor } from './tools';
 
 export const AGENT_OPTIONS = Symbol('AGENT_OPTIONS');
@@ -20,6 +20,17 @@ export interface AgentOptions {
   maxSteps: number;
   maxTokens: number;
 }
+
+export const PLAYGROUND_CONVERSATION = '00000000-0000-0000-0000-000000000000';
+export interface PlaygroundToolCall {
+  name: string;
+  input: unknown;
+  isError: boolean;
+  result: string;
+}
+export type PlaygroundResult =
+  | { status: 'replied'; reply: string; toolCalls: PlaygroundToolCall[]; handoff: string | null; usage: LlmUsage; model: string }
+  | { status: 'failed'; reason: string; toolCalls?: PlaygroundToolCall[]; handoff?: string | null };
 
 export type AiResult =
   | { status: 'replied'; messageId: string }
@@ -162,6 +173,53 @@ export class AgentService {
     );
   }
 
+  /**
+   * "Try the assistant" for the owner: the same prompt, model and tools as a real chat, but nothing
+   * is saved, sent or alerted. `config` lets the owner test edits before saving them.
+   * Throws when the LLM is unavailable (the caller turns that into a 502).
+   */
+  async playground(
+    tenantId: string,
+    input: { config?: AgentConfigInput; messages: { role: 'user' | 'assistant'; text: string }[] },
+  ): Promise<PlaygroundResult> {
+    let config = input.config;
+    if (!config) {
+      const [saved] = await this.dbs.withTenant(tenantId, (tx) => tx.select().from(agentConfigs).where(eq(agentConfigs.tenantId, tenantId)));
+      if (!saved) return { status: 'failed', reason: 'Avval AI sozlamalarini saqlang' };
+      config = saved;
+    }
+    const history = toLlmHistory(
+      input.messages.map((m) => ({
+        direction: m.role === 'user' ? 'in' : 'out',
+        text: m.text,
+        transcript: null,
+        attachments: null,
+        status: 'sent',
+      })),
+    );
+    if (history.at(-1)?.role !== 'user') return { status: 'failed', reason: 'The last message must be from the customer' };
+
+    const trace: PlaygroundToolCall[] = [];
+    let handoff: string | null = null;
+    const real = new ToolExecutor(
+      this.dbs,
+      this.events,
+      { tenantId, conversationId: PLAYGROUND_CONVERSATION, dryRun: true },
+      { handoff: async (reason) => void (handoff = reason), notifyOwner: async () => undefined },
+      this.search,
+    );
+    const traced = {
+      run: async (name: string, toolInput: unknown) => {
+        const out = await real.run(name, toolInput);
+        trace.push({ name, input: toolInput, isError: out.isError === true, result: out.content.slice(0, 1500) });
+        return out;
+      },
+    };
+    const run = await this.runLoop(buildSystemPrompt(config), history, traced);
+    if (run.kind === 'failed') return { status: 'failed', reason: run.reason, toolCalls: trace, handoff };
+    return { status: 'replied', reply: run.text, toolCalls: trace, handoff, usage: run.usage, model: run.model };
+  }
+
   /** Switch to human mode, remember why, tell the dashboards. Safe to call twice. */
   async handoff(tenantId: string, conversationId: string, reason: string): Promise<void> {
     const res = await this.dbs.withTenant(tenantId, async (tx) => {
@@ -202,7 +260,7 @@ export class AgentService {
   private async runLoop(
     system: string,
     history: LlmMessage[],
-    tools: ToolExecutor,
+    tools: Pick<ToolExecutor, 'run'>,
   ): Promise<
     | { kind: 'text'; text: string; usage: LlmUsage; model: string; steps: number }
     | { kind: 'failed'; reason: string }

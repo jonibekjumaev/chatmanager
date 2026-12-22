@@ -35,3 +35,113 @@ export interface LoginResponse {
   expiresIn: number;
   user: AuthUser;
 }
+
+export type LeadStatus = 'new' | 'contacted' | 'won' | 'lost';
+export interface Lead {
+  id: string;
+  conversationId: string | null;
+  name: string;
+  phone: string;
+  productId: string | null;
+  note: string | null;
+  status: LeadStatus;
+  createdAt: string;
+}
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface Product {
+  id: string;
+  sku: string | null;
+  name: string;
+  category: string | null;
+  price: string | null;
+  description: string | null;
+  sizes: string[] | null;
+  ingredients: string[] | null;
+  /** null = the shop did not say; [] = the shop says there are none */
+  allergens: string[] | null;
+  tags: string[] | null;
+  images: string[] | null;
+  isAvailable: boolean;
+  searchable: boolean;
+  updatedAt: string;
+}
+export type ProductInput = Partial<Omit<Product, 'id' | 'searchable' | 'updatedAt'>> & { name: string };
+
+export const IMPORT_FIELDS = ['name', 'sku', 'category', 'price', 'description', 'sizes', 'ingredients', 'allergens', 'tags', 'images', 'available'] as const;
+export type ImportField = (typeof IMPORT_FIELDS)[number];
+export interface RowIssue {
+  row: number;
+  field?: ImportField;
+  severity: 'error' | 'warning';
+  message: string;
+}
+export interface ImportPreview {
+  id: string;
+  filename: string;
+  status: 'draft' | 'committed' | string;
+  headers: string[];
+  mapping: Record<ImportField, number | null>;
+  missingRequired: string[];
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  warningRows: number;
+  willCreate: number;
+  willUpdate: number;
+  errors: RowIssue[];
+  warnings: RowIssue[];
+  sample: Record<string, unknown>[];
+  result: unknown;
+}
+export interface ImportResult {
+  created: number;
+  updated: number;
+  unchanged: number;
+  skippedInvalid: number;
+  markedUnavailable: number;
+  embeddingQueued: boolean;
+}
+
+export interface AgentConfig {
+  businessName: string;
+  tone: string | null;
+  languages: ('uz' | 'ru')[];
+  rules: string[];
+  handoffConditions: string[];
+  workingHours: string | null;
+  customInstructions: string | null;
+  version: number;
+}
+export type AgentConfigInput = Omit<AgentConfig, 'version'>;
+
+export interface PlaygroundToolCall {
+  name: string;
+  input: unknown;
+  isError: boolean;
+  result: string;
+}
+export type PlaygroundResponse =
+  | { status: 'replied'; reply: string; toolCalls: PlaygroundToolCall[]; handoff: string | null; model: string }
+  | { status: 'failed'; reason: string; toolCalls?: PlaygroundToolCall[]; handoff?: string | null };
+
+export interface NotifySettings {
+  channel: 'telegram' | 'call';
+  phone: string | null;
+  telegramConnected: boolean;
+  botConfigured: boolean;
+  canLink: boolean;
+}
+export interface NotifyHistoryItem {
+  id: string;
+  kind: 'lead' | 'handoff' | 'test' | string;
+  status: 'pending' | 'sent' | 'failed' | string;
+  channel: string | null;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}

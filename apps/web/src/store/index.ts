@@ -1,10 +1,18 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, type Middleware } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, type TypedUseSelectorHook } from 'react-redux';
 import { authReducer, loggedOut } from '@/features/auth/authSlice';
 import { inboxReducer } from '@/features/inbox/inboxSlice';
+import { uiReducer } from '@/features/ui/uiSlice';
+import { baseApi } from './baseApi';
 import { createApiClient, type ApiClient } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import type { ThunkExtra } from './types';
+
+const resetCacheOnLogout: Middleware = (mw) => (next) => (action) => {
+  const r = next(action);
+  if (loggedOut.match(action)) mw.dispatch(baseApi.util.resetApiState());
+  return r;
+};
 
 export function makeStore(opts: { api?: ApiClient } = {}) {
   // The api client needs the store (token, logout) and the store needs the client:
@@ -21,8 +29,12 @@ export function makeStore(opts: { api?: ApiClient } = {}) {
 
   function build() {
     return configureStore({
-      reducer: { auth: authReducer, inbox: inboxReducer },
-      middleware: (gdm) => gdm({ thunk: { extraArgument: extra } }),
+      reducer: { auth: authReducer, inbox: inboxReducer, ui: uiReducer, [baseApi.reducerPath]: baseApi.reducer },
+      middleware: (gdm) =>
+        gdm({ thunk: { extraArgument: extra } })
+          .concat(baseApi.middleware)
+          // Whoever logs in next on this browser must not see the previous shop's cached data.
+          .concat(resetCacheOnLogout),
     });
   }
   store = build();

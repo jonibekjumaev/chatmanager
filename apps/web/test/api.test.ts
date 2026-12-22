@@ -47,4 +47,22 @@ describe('api client', () => {
     await b.api.post('/auth/login', {}).catch(() => undefined);
     expect(b.onUnauthorized).not.toHaveBeenCalled();
   });
+
+  it('uploads a file as multipart without forcing a JSON content type', async () => {
+    const f = vi.fn(async () => res(200, { id: 'i1' }));
+    const form = new FormData();
+    form.append('file', new File(['a,b'], 'x.csv', { type: 'text/csv' }));
+    await make(f as never).api.upload('/products/import', form);
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeInstanceOf(FormData);
+    expect(init.headers).not.toHaveProperty('content-type'); // the browser adds the multipart boundary
+    expect(init.headers).toMatchObject({ authorization: 'Bearer T' });
+  });
+
+  it('handles 204 No Content (delete)', async () => {
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    await expect(make(f as never).api.delete('/products/1')).resolves.toBeNull();
+    expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
+  });
 });

@@ -1,4 +1,24 @@
-import { Body, Controller, ForbiddenException, Get, NotFoundException, Put, UseGuards } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpException,
+  Inject,
+  Logger,
+  NotFoundException,
+  Optional,
+  Post,
+  Put,
+  ServiceUnavailableException,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import IORedis from 'ioredis';
+import { REDIS } from '../queue/queue.module';
+import { AgentService } from '../agent/agent.service';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Auth, AuthGuard } from '../auth/auth.guard';
@@ -19,10 +39,54 @@ const ConfigBody = z.object({
   customInstructions: z.string().trim().max(MAX_CUSTOM_INSTRUCTIONS).nullish(),
 });
 
+const PlaygroundBody = z.object({
+  /** Unsaved edits to try. Omit to use the saved settings. */
+  config: ConfigBody.optional(),
+  messages: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().trim().min(1).max(1000) }))
+    .min(1)
+    .max(20),
+}).refine((b) => b.messages.at(-1)?.role === 'user', { message: 'The last message must be from the customer', path: ['messages'] });
+/** Every playground run costs real LLM tokens. */
+const PLAYGROUND_DAILY_LIMIT = 200;
+
 @UseGuards(AuthGuard)
 @Controller('agent-config')
 export class AgentConfigController {
-  constructor(private readonly dbs: DbService) {}
+  private readonly log = new Logger(AgentConfigController.name);
+
+  constructor(
+    private readonly dbs: DbService,
+    @Inject(REDIS) private readonly redis: IORedis,
+    // Only present when AI_ENABLED=true (the Anthropic client is not even loaded otherwise).
+    @Optional() private readonly agent?: AgentService,
+  ) {}
+
+  /**
+   * Try the assistant without a real customer: same prompt and tools, but nothing is saved,
+   * sent or alerted. Returns the reply, the tools it used and whether it would hand off.
+   */
+  @Post('playground')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  async playground(@Auth() a: AuthContext, @Body(new ZodPipe(PlaygroundBody)) body: z.infer<typeof PlaygroundBody>) {
+    if (a.role !== 'owner') throw new ForbiddenException('Only the owner can try the assistant');
+    if (!this.agent) throw new ServiceUnavailableException('The AI assistant is not switched on on this server');
+
+    const day = new Date().toISOString().slice(0, 10);
+    const key = `cm:playground:${a.tenantId}:${day}`;
+    const used = await this.redis.incr(key);
+    if (used === 1) await this.redis.expire(key, 2 * 24 * 3600);
+    if (used > PLAYGROUND_DAILY_LIMIT) throw new HttpException('Daily playground limit reached', 429);
+
+    try {
+      return await this.agent.playground(a.tenantId, body);
+    } catch (e) {
+      // The model or its network failed: not the owner's fault, and the details may hold internals.
+      this.log.error(`playground failed: ${(e as Error).message}`);
+      throw new BadGatewayException('The AI assistant is temporarily unavailable. Try again in a moment.');
+    }
+  }
 
   @Get()
   async get(@Auth() a: AuthContext) {

@@ -20,7 +20,10 @@ pnpm --filter @chatmanager/api dev:worker   # queue worker (separate process)
 ## Dashboard (`apps/web`, Next.js + Redux Toolkit)
 `pnpm --filter @chatmanager/web dev` (port 3001). Set `NEXT_PUBLIC_API_URL` (browser-reachable API address, default `http://localhost:3000`) and make the API's `DASHBOARD_ORIGIN` equal to the dashboard's origin (CORS + Socket.IO).
 - Done: login (shop + login + password), Inbox with live updates (Socket.IO), reply, ai/human/paused switch, read marks, older-message paging, reconnect gap-fill, mobile layout.
-- Coming: Leads, Products (import preview), Agent settings with playground (nav items are greyed out).
+- Leads: list with status filter, call link, link to the chat, status and note editing; a new lead appears live with a toast.
+- Products: search, availability toggle (staff too), create/edit/delete (owner), allergens as unknown / none / listed. Excel or CSV import in three steps (preview with row-numbered problems, column mapping, confirm); nothing changes before the last step.
+- AI settings: rules, handoff conditions, tone, languages, working hours, extra instructions (owner edits, staff read). "Sinab ko'rish" is a playground: talk to the assistant with the saved or unsaved settings; nothing is saved, sent or turned into a lead, and it shows the tools used and whether it would hand off. Needs `AI_ENABLED=true` on the API process too; capped at 200 runs per shop per day. Notification settings (connect Telegram, test message, delivery log) are on the same page.
+- `POST /agent-config/playground` `{messages: [{role, text}], config?}` (owner only, 12/min). `THROTTLE_DISABLED=true` exists only for tests.
 - The JWT is kept in `localStorage` (simple; the tradeoff is that an XSS bug could read it, so customer text is only ever rendered as text). Sessions end at token expiry or on any 401. There are no refresh tokens yet.
 - Events are only hints: after every reconnect the list and the open chat are refetched, so nothing missed while offline is lost.
 
@@ -64,7 +67,7 @@ A product is identified by its code (`sku`) if the file has one, otherwise by it
 Semantic search: set `EMBEDDINGS_ENABLED=true` and `VOYAGE_API_KEY`. The worker embeds new and changed products (only when their searchable text changed, not their price) and `search_products` merges keyword and vector results. Without it, search is keyword-only.
 
 ## AI agent
-Off by default. Set `AI_ENABLED=true` and Anthropic credentials (`ANTHROPIC_API_KEY`, or `ant auth login`) for the worker.
+Off by default (the API process loads it too, only for the playground). Set `AI_ENABLED=true` and Anthropic credentials (`ANTHROPIC_API_KEY`, or `ant auth login`) for the worker.
 - Every customer message queues a delayed job (`AI_DEBOUNCE_MS`); only the job of the newest message answers, so a burst gets one reply.
 - The worker builds the prompt (`src/agent/prompt.ts` platform rules + the shop's `agent_configs`), runs the model with the tools `search_products`, `get_product`, `create_lead`, `handoff_to_human`, and saves the reply as a pending message that the outbound queue sends.
 - Right before saving, the conversation row is locked and the mode and newest message are re-checked, so a reply is never sent after a human took over or the customer wrote again.

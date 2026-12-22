@@ -2,6 +2,8 @@ import { io, type Socket } from 'socket.io-client';
 import type { Conversation, Message } from '@/lib/types';
 import type { AppDispatch, RootState } from '@/store';
 import { loggedOut } from '@/features/auth/authSlice';
+import { uiActions } from '@/features/ui/uiSlice';
+import { baseApi } from '@/store/baseApi';
 import { fetchConversations, fetchThread, fillGap, inboxActions } from './inboxSlice';
 
 const TYPING_TTL_MS = 45_000;
@@ -30,6 +32,8 @@ export function startRealtime(
 
   socket.on('connect', () => {
     dispatch(inboxActions.setConnection('online'));
+    // Leads or notification results may have changed while we were away.
+    if (everConnected) dispatch(baseApi.util.invalidateTags(['Leads', 'Notify']));
     void dispatch(fetchConversations());
     const id = getState().inbox.selectedId;
     if (id) {
@@ -58,6 +62,17 @@ export function startRealtime(
   });
   socket.on('message:updated', (d: { conversationId: string; message: Message }) => {
     dispatch(inboxActions.messageReceived(d));
+  });
+  // A new lead: refresh the Leads list wherever it is cached, and tell the owner.
+  socket.on('lead:new', (d: { lead: { name: string; phone: string } }) => {
+    dispatch(baseApi.util.invalidateTags(['Leads']));
+    dispatch(uiActions.toast(`Yangi buyurtma: ${d.lead.name}, ${d.lead.phone}`));
+  });
+  socket.on('lead:updated', () => dispatch(baseApi.util.invalidateTags(['Leads'])));
+  // The owner was NOT told about a lead or handoff (bot blocked, chat not connected...).
+  socket.on('notify:failed', (d: { kind: string; reason: string }) => {
+    dispatch(baseApi.util.invalidateTags(['Notify']));
+    dispatch(uiActions.toast(`Egaga xabar yuborilmadi (${d.kind}): ${d.reason}`, 'error'));
   });
   socket.on('ai:typing', (d: { conversationId: string }) => {
     dispatch(inboxActions.aiTyping(d.conversationId));

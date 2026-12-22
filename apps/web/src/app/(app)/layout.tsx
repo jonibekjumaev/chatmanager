@@ -4,14 +4,15 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { loggedOut } from '@/features/auth/authSlice';
+import { Toasts } from '@/features/ui/Toasts';
 import { useRealtime } from '@/features/inbox/useRealtime';
 import { useAppDispatch, useAppSelector } from '@/store';
 
-const NAV = [
+const NAV: { href: string; label: string; soon?: boolean }[] = [
   { href: '/inbox', label: 'Suhbatlar' },
-  { href: '/leads', label: 'Buyurtmalar', soon: true },
-  { href: '/products', label: 'Mahsulotlar', soon: true },
-  { href: '/agent', label: 'AI sozlamalari', soon: true },
+  { href: '/leads', label: 'Buyurtmalar' },
+  { href: '/products', label: 'Mahsulotlar' },
+  { href: '/agent', label: 'AI sozlamalari' },
 ];
 
 /** Everything behind login. Without a valid session the user is sent to /login. */
@@ -64,6 +65,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         )}
         {children}
       </div>
+      <Toasts />
     </div>
   );
 }

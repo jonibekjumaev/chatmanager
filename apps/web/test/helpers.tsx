@@ -41,7 +41,7 @@ export function fakeApi(routes: Record<string, (path: string, body?: unknown) =>
     if (r instanceof Error) throw r;
     return r;
   };
-  const api = { get: handle('GET'), post: handle('POST'), patch: handle('PATCH'), put: handle('PUT') } as unknown as ApiClient;
+  const api = { get: handle('GET'), post: handle('POST'), patch: handle('PATCH'), put: handle('PUT'), delete: handle('DELETE'), upload: handle('POST') } as unknown as ApiClient;
   return { api, calls };
 }
 
