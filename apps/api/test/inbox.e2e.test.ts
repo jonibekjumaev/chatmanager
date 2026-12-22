@@ -226,7 +226,7 @@ run('inbox API and realtime', () => {
       const msg = (await api().post(`/conversations/${convA}/messages`).set('Authorization', `Bearer ${tokenA}`).send({ text: 'deliver me' })).body;
       expect(await svc.deliver({ tenantId: A, messageId: msg.id })).toBe('sent');
       expect(await svc.deliver({ tenantId: A, messageId: msg.id })).toBe('skipped');
-      expect(sent).toEqual([{ connectionId: 'bc', externalChatId: '1', text: 'deliver me' }]);
+      expect(sent).toEqual([expect.objectContaining({ connectionId: 'bc', externalChatId: '1', text: 'deliver me', sentBy: 'agent', tenantId: A })]);
       const row = (await owner.query(`select status, external_message_id from messages where id=$1`, [msg.id])).rows[0];
       expect(row).toEqual({ status: 'sent', external_message_id: '777' });
     });
