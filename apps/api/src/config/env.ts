@@ -31,6 +31,19 @@ const EnvSchema = z.object({
   VOYAGE_API_KEY: z.string().optional(),
   /** Must produce EMBEDDING_DIMENSIONS (1024) numbers; changing the model re-embeds the catalog. */
   EMBEDDING_MODEL: z.string().default('voyage-3.5'),
+  /**
+   * Voice messages -> text. Any OpenAI-compatible /audio/transcriptions endpoint works (OpenAI,
+   * Groq, a self-hosted faster-whisper server). Off by default; voice then shows as "voice message".
+   */
+  STT_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  STT_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
+  STT_MODEL: z.string().default('whisper-1'),
+  STT_API_KEY: z.string().optional(),
+  /** Optional ISO-639-1 hint (e.g. "uz"). Empty = let the model detect (customers mix uz/ru). */
+  STT_LANGUAGE: z.string().max(5).optional(),
+  /** Longer or bigger voice messages are not transcribed (cost and abuse limit). */
+  STT_MAX_SECONDS: z.coerce.number().int().positive().default(120),
+  STT_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   /** Dashboard origin allowed by CORS and Socket.IO. */
   DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
 });

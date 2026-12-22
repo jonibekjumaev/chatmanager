@@ -6,9 +6,10 @@ import { loadEnv } from '../config/env';
 import { toConversationDto, toMessageDto } from '../conversations/dto';
 import { DbService } from '../db/db.service';
 import { contacts, conversations, messages } from '../db/schema';
-import { ConversationDto, EventsService, MessageDto } from '../events/events.service';
-import { AiJob } from '../queue/queue.constants';
-import { AI_QUEUE_TOKEN } from '../queue/queue.module';
+import { ConversationDto, EventsService } from '../events/events.service';
+import { enqueueAiReply } from '../queue/ai-enqueue';
+import { AiJob, SttJob } from '../queue/queue.constants';
+import { AI_QUEUE_TOKEN, STT_QUEUE_TOKEN } from '../queue/queue.module';
 
 export interface IngestResult {
   status: 'saved' | 'duplicate' | 'unknown_connection';
@@ -24,6 +25,7 @@ export class IngestService {
     private readonly dbs: DbService,
     private readonly events: EventsService,
     @Inject(AI_QUEUE_TOKEN) private readonly aiQueue: Queue<AiJob>,
+    @Inject(STT_QUEUE_TOKEN) private readonly sttQueue: Queue<SttJob>,
   ) {}
 
   /** Save one inbound message. Safe to call twice with the same message. */
@@ -81,7 +83,7 @@ export class IngestService {
           sentBy: 'customer',
           status: 'received',
           text: msg.text,
-          attachments: msg.attachments ?? null,
+          attachments: attachmentsOf(msg),
           raw: raw ?? null,
           createdAt: msg.sentAt,
         })
@@ -134,23 +136,21 @@ export class IngestService {
       });
     }
     // Throws when the queue is down, so the inbound job is retried (and lands here as a duplicate).
-    if (result.conv.mode === 'ai') await this.enqueueAiReply(tenantId, result.conv.id, result.message);
+    if (msg.voice && msg.text === undefined && loadEnv().STT_ENABLED) {
+      // A voice message: transcribe first, the STT worker hands over to the AI when done.
+      // Same job id for a retried webhook, so one message never gets two transcriptions.
+      await this.sttQueue.add('transcribe', { tenantId, messageId: result.message.id }, { jobId: `stt-${result.message.id}` });
+    } else if (result.conv.mode === 'ai') {
+      await enqueueAiReply(this.aiQueue, tenantId, result.conv.id, result.message);
+    }
 
     return { status: result.status, tenantId, conversationId: result.conv.id };
   }
+}
 
-  private async enqueueAiReply(tenantId: string, conversationId: string, message: MessageDto) {
-    const env = loadEnv();
-    if (!env.AI_ENABLED) return;
-    await this.aiQueue.add(
-      'reply',
-      { tenantId, conversationId, triggerSeq: message.seq },
-      {
-        // Debounce: every customer message schedules a job, and only the job of the newest
-        // message answers (older ones see themselves superseded). Same id = no duplicate job.
-        delay: env.AI_DEBOUNCE_MS,
-        jobId: `ai-${message.id}`,
-      },
-    );
-  }
+/** Images/files as sent, plus the voice note (type 'voice') so the STT worker can fetch it. */
+function attachmentsOf(msg: InboundMessage) {
+  const list: unknown[] = [...(msg.attachments ?? [])];
+  if (msg.voice) list.push({ type: 'voice', ref: msg.voice.fileRef, durationSec: msg.voice.durationSec });
+  return list.length ? list : null;
 }

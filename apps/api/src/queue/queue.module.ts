@@ -13,6 +13,8 @@ import {
   NotifyJob,
   OUTBOUND_QUEUE,
   OutboundJob,
+  STT_QUEUE,
+  SttJob,
 } from './queue.constants';
 
 export const REDIS = Symbol('REDIS');
@@ -21,6 +23,7 @@ export const OUTBOUND_QUEUE_TOKEN = Symbol('OUTBOUND_QUEUE');
 export const AI_QUEUE_TOKEN = Symbol('AI_QUEUE');
 export const EMBED_QUEUE_TOKEN = Symbol('EMBED_QUEUE');
 export const NOTIFY_QUEUE_TOKEN = Symbol('NOTIFY_QUEUE');
+export const STT_QUEUE_TOKEN = Symbol('STT_QUEUE');
 
 const jobOptions = {
   attempts: 5,
@@ -76,8 +79,17 @@ const jobOptions = {
           defaultJobOptions: { ...jobOptions, attempts: 10, backoff: { type: 'exponential', delay: 2000 } },
         }),
     },
+    {
+      provide: STT_QUEUE_TOKEN,
+      inject: [REDIS],
+      useFactory: (redis: IORedis) =>
+        new Queue<SttJob>(STT_QUEUE, {
+          connection: redis,
+          defaultJobOptions: { ...jobOptions, attempts: 4, backoff: { type: 'exponential', delay: 2000 } },
+        }),
+    },
   ],
-  exports: [REDIS, INBOUND_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN, AI_QUEUE_TOKEN, EMBED_QUEUE_TOKEN, NOTIFY_QUEUE_TOKEN],
+  exports: [REDIS, INBOUND_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN, AI_QUEUE_TOKEN, EMBED_QUEUE_TOKEN, NOTIFY_QUEUE_TOKEN, STT_QUEUE_TOKEN],
 })
 export class QueueModule implements OnModuleDestroy {
   constructor(
@@ -86,10 +98,11 @@ export class QueueModule implements OnModuleDestroy {
     @Inject(AI_QUEUE_TOKEN) private readonly ai: Queue,
     @Inject(EMBED_QUEUE_TOKEN) private readonly embed: Queue,
     @Inject(NOTIFY_QUEUE_TOKEN) private readonly notify: Queue,
+    @Inject(STT_QUEUE_TOKEN) private readonly stt: Queue,
     @Inject(REDIS) private readonly redis: IORedis,
   ) {}
   async onModuleDestroy() {
-    await Promise.all([this.inbound.close(), this.outbound.close(), this.ai.close(), this.embed.close(), this.notify.close()]);
+    await Promise.all([this.inbound.close(), this.outbound.close(), this.ai.close(), this.embed.close(), this.notify.close(), this.stt.close()]);
     this.redis.disconnect();
   }
 }

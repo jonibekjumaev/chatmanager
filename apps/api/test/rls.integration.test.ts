@@ -30,7 +30,7 @@ run('tenant isolation (RLS)', () => {
     dbs = new DbService();
     ingest = new IngestService(dbs, { publish: async () => undefined } as never, {
       add: async (...args: unknown[]) => void aiJobs.push(args),
-    } as never);
+    } as never, { add: async () => undefined } as never);
 
     await owner.query('truncate tenants cascade');
     A = (await owner.query(`insert into tenants(name, slug) values ('A', 'a') returning id`)).rows[0].id;

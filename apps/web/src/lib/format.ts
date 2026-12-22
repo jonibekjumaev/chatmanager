@@ -19,6 +19,7 @@ export function messageBody(m: Message): string {
   if (m.text) return m.text;
   if (m.transcript) return `🎤 ${m.transcript}`;
   const a = m.attachments;
+  if (Array.isArray(a) && a.some((x) => x?.type === 'voice')) return '🎤 Ovozli xabar';
   if (Array.isArray(a) && a.length > 0) return '📎 Fayl';
   return '…';
 }

@@ -95,6 +95,24 @@ describe('toLlmHistory', () => {
   });
 });
 
+describe('voice messages in the history', () => {
+  const row = (direction: string, text: string | null, extra = {}) => ({
+    direction, text, transcript: null, attachments: null, status: 'received', ...extra,
+  });
+  it('uses the transcript, flagged as automatic so the model double-checks names and numbers', () => {
+    const h = toLlmHistory([row('in', null, { transcript: '  Praga tort bormi?  ', attachments: [{ type: 'voice', ref: 'f' }] })]);
+    expect(h[0].content).toBe('[voice message, transcribed automatically] Praga tort bormi?');
+  });
+  it('a voice note without a transcript is a voice placeholder, not an "image or file"', () => {
+    const h = toLlmHistory([row('in', null, { attachments: [{ type: 'voice', ref: 'f' }] })]);
+    expect(h[0].content).toContain('voice message that is not transcribed');
+    expect(h[0].content).not.toContain('image or file');
+  });
+  it('typed text wins over a transcript', () => {
+    expect(toLlmHistory([row('in', 'salom', { transcript: 'boshqa' })])[0].content).toBe('salom');
+  });
+});
+
 describe('keywords', () => {
   it('splits Latin and Cyrillic and drops noise', () => {
     expect(keywords('Praga tort, 2 kg!')).toEqual(['praga', 'tort', 'kg']);

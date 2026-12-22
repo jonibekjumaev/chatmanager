@@ -3,6 +3,7 @@ export const OUTBOUND_QUEUE = 'outbound';
 export const AI_QUEUE = 'ai-reply';
 export const EMBED_QUEUE = 'embed-products';
 export const NOTIFY_QUEUE = 'owner-notify';
+export const STT_QUEUE = 'stt';
 
 export interface InboundJob {
   channel: 'telegram';
@@ -33,4 +34,10 @@ export interface EmbedJob {
 export interface NotifyJob {
   tenantId: string;
   notificationId: string;
+}
+
+/** Transcribe the voice message `messageId`, then hand the conversation to the AI. */
+export interface SttJob {
+  tenantId: string;
+  messageId: string;
 }

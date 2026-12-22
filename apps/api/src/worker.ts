@@ -26,7 +26,11 @@ import {
   NotifyJob,
   OUTBOUND_QUEUE,
   OutboundJob,
+  STT_QUEUE,
+  SttJob,
 } from './queue/queue.constants';
+import { SttModule } from './stt/stt.module';
+import { SttService } from './stt/stt.service';
 import { loadEnv } from './config/env';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OwnerNotifier } from './notifications/owner-notifier.service';
@@ -34,6 +38,7 @@ import { OwnerLinkService } from './notifications/owner-link.service';
 
 const aiEnabled = loadEnv().AI_ENABLED;
 const embeddingsEnabled = loadEnv().EMBEDDINGS_ENABLED;
+const sttEnabled = loadEnv().STT_ENABLED;
 @Module({
   imports: [
     DbModule,
@@ -44,6 +49,7 @@ const embeddingsEnabled = loadEnv().EMBEDDINGS_ENABLED;
     NotificationsModule,
     CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
+    ...(sttEnabled ? [SttModule] : []),
     ...(aiEnabled ? [AgentModule as DynamicModule | typeof AgentModule] : []),
   ],
 })
@@ -97,6 +103,21 @@ async function bootstrap() {
     log.log('embedding worker started');
   }
 
+  let sttWorker: Worker<SttJob> | undefined;
+  if (sttEnabled) {
+    const stt = app.get(SttService);
+    // Audio download + transcription: slow and billed per minute, so only a few at a time.
+    sttWorker = new Worker<SttJob>(STT_QUEUE, (job) => stt.process(job.data), { connection, concurrency: 3 });
+    sttWorker.on('failed', (job, err) => {
+      log.error(`stt ${job?.id} failed: ${err.message}`);
+      // Out of retries: answer without the transcript instead of leaving the customer waiting.
+      if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+        stt.giveUp(job.data).catch((e) => log.error(`stt giveUp: ${e.message}`));
+      }
+    });
+    log.log('voice transcription worker started');
+  }
+
   const outboundWorker = new Worker<OutboundJob>(
     OUTBOUND_QUEUE,
     (job) => outbound.deliver(job.data),
@@ -132,7 +153,7 @@ async function bootstrap() {
 
   const stop = async () => {
     clearInterval(sweeper);
-    await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close()]);
+    await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close(), sttWorker?.close()]);
     connection.disconnect();
     await app.close();
   };
