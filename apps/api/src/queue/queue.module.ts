@@ -3,6 +3,8 @@ import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { loadEnv } from '../config/env';
 import {
+  CAMPAIGN_QUEUE,
+  CampaignJob,
   AI_QUEUE,
   AiJob,
   EMBED_QUEUE,
@@ -24,6 +26,7 @@ export const AI_QUEUE_TOKEN = Symbol('AI_QUEUE');
 export const EMBED_QUEUE_TOKEN = Symbol('EMBED_QUEUE');
 export const NOTIFY_QUEUE_TOKEN = Symbol('NOTIFY_QUEUE');
 export const STT_QUEUE_TOKEN = Symbol('STT_QUEUE');
+export const CAMPAIGN_QUEUE_TOKEN = Symbol('CAMPAIGN_QUEUE');
 
 const jobOptions = {
   attempts: 5,
@@ -88,8 +91,18 @@ const jobOptions = {
           defaultJobOptions: { ...jobOptions, attempts: 4, backoff: { type: 'exponential', delay: 2000 } },
         }),
     },
+    {
+      provide: CAMPAIGN_QUEUE_TOKEN,
+      inject: [REDIS],
+      useFactory: (redis: IORedis) =>
+        new Queue<CampaignJob>(CAMPAIGN_QUEUE, {
+          connection: redis,
+          // Rate limits (429) are common in bulk sends: wait longer between tries.
+          defaultJobOptions: { ...jobOptions, attempts: 5, backoff: { type: 'exponential', delay: 5000 } },
+        }),
+    },
   ],
-  exports: [REDIS, INBOUND_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN, AI_QUEUE_TOKEN, EMBED_QUEUE_TOKEN, NOTIFY_QUEUE_TOKEN, STT_QUEUE_TOKEN],
+  exports: [REDIS, INBOUND_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN, AI_QUEUE_TOKEN, EMBED_QUEUE_TOKEN, NOTIFY_QUEUE_TOKEN, STT_QUEUE_TOKEN, CAMPAIGN_QUEUE_TOKEN],
 })
 export class QueueModule implements OnModuleDestroy {
   constructor(
@@ -99,10 +112,11 @@ export class QueueModule implements OnModuleDestroy {
     @Inject(EMBED_QUEUE_TOKEN) private readonly embed: Queue,
     @Inject(NOTIFY_QUEUE_TOKEN) private readonly notify: Queue,
     @Inject(STT_QUEUE_TOKEN) private readonly stt: Queue,
+    @Inject(CAMPAIGN_QUEUE_TOKEN) private readonly campaign: Queue,
     @Inject(REDIS) private readonly redis: IORedis,
   ) {}
   async onModuleDestroy() {
-    await Promise.all([this.inbound.close(), this.outbound.close(), this.ai.close(), this.embed.close(), this.notify.close(), this.stt.close()]);
+    await Promise.all([this.inbound.close(), this.outbound.close(), this.ai.close(), this.embed.close(), this.notify.close(), this.stt.close(), this.campaign.close()]);
     this.redis.disconnect();
   }
 }

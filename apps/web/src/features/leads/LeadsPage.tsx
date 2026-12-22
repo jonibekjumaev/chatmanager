@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { Lead, LeadStatus } from '@/lib/types';
 import { errorText } from '@/store/baseApi';
+import { parseAmount } from '@/features/crm/CustomerModal';
+import { useConvertLeadMutation } from '@/features/crm/crmApi';
+import { useAppSelector } from '@/store';
 import { useListLeadsInfiniteQuery, useUpdateLeadMutation } from './leadsApi';
 
 export const STATUS_LABEL: Record<LeadStatus, string> = {
@@ -78,6 +81,18 @@ function LeadCard({ lead }: { lead: Lead }) {
   const [update, { isLoading, error }] = useUpdateLeadMutation();
   const [note, setNote] = useState(lead.note ?? '');
   const dirty = note.trim() !== (lead.note ?? '');
+  const isOwner = useAppSelector((s) => s.auth.user?.role === 'owner');
+  const [convert, conv] = useConvertLeadMutation();
+  const [asking, setAsking] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [amountError, setAmountError] = useState<string | null>(null);
+  async function submitConvert() {
+    const n = parseAmount(amount);
+    if (n === null) return setAmountError('Summani raqam bilan kiriting, masalan 250000');
+    setAmountError(null);
+    const r = await convert({ id: lead.id, amount: n });
+    if (!('error' in r)) setAsking(false);
+  }
   const date = new Date(lead.createdAt).toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' });
 
   return (
@@ -117,6 +132,27 @@ function LeadCard({ lead }: { lead: Lead }) {
           </button>
         )}
       </div>
+      {isOwner && lead.status !== 'won' && (
+        <div className="lead-actions">
+          {asking ? (
+            <>
+              <label className="small">
+                Sotuv summasi (so‘m)
+                <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="250000" />
+              </label>
+              <button disabled={conv.isLoading} onClick={submitConvert}>Saqlash</button>
+              <button className="link" onClick={() => setAsking(false)}>Bekor</button>
+            </>
+          ) : (
+            <button className="link" onClick={() => setAsking(true)}>Sotuvga aylantirish</button>
+          )}
+        </div>
+      )}
+      {(amountError || conv.error) && (
+        <p role="alert" className="error small">
+          {amountError ?? errorText(conv.error)}
+        </p>
+      )}
       {error && (
         <p role="alert" className="error small">
           {errorText(error)}

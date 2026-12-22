@@ -27,10 +27,15 @@ import {
   NOTIFY_QUEUE,
   NotifyJob,
   OUTBOUND_QUEUE,
+  CAMPAIGN_QUEUE,
+  CampaignJob,
   OutboundJob,
   STT_QUEUE,
   SttJob,
 } from './queue/queue.constants';
+import { CrmModule } from './crm/crm.module';
+import { CampaignsService } from './crm/campaigns.service';
+import { CustomerOptInService } from './crm/optin.service';
 import { SttModule } from './stt/stt.module';
 import { SttService } from './stt/stt.service';
 import { loadEnv } from './config/env';
@@ -49,6 +54,7 @@ const sttEnabled = loadEnv().STT_ENABLED;
     IngestModule,
     OutboundModule,
     NotificationsModule,
+    CrmModule,
     CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
     ...(sttEnabled ? [SttModule] : []),
@@ -66,6 +72,8 @@ async function bootstrap() {
   const outbound = app.get(OutboundService);
   const notifier = app.get(OwnerNotifier);
   const ownerLink = app.get(OwnerLinkService);
+  const customerOptIn = app.get(CustomerOptInService);
+  const campaigns = app.get(CampaignsService);
   const connection = new IORedis(loadEnv().REDIS_URL, { maxRetriesPerRequest: null });
 
   const worker = new Worker<InboundJob>(
@@ -79,6 +87,8 @@ async function bootstrap() {
       const update = job.data.update as TelegramUpdate;
       // "/start <token>" from the owner connects their chat for notifications.
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
+      // "/start c_<token>" and "/stop" from a customer's private chat with the bot (marketing consent).
+      if (await customerOptIn.tryHandle(update)) return { status: 'customer_optin' };
       const msg = telegramToInbound(update);
       if (!msg) return { status: 'ignored' };
       return ingest.ingest(msg, update);
@@ -135,6 +145,19 @@ async function bootstrap() {
     log.log('voice transcription worker started');
   }
 
+  // Campaign messages: Telegram allows about 30 messages per second for a bot overall; stay well under.
+  const campaignWorker = new Worker<CampaignJob>(CAMPAIGN_QUEUE, (job) => campaigns.deliver(job.data), {
+    connection,
+    concurrency: 5,
+    limiter: { max: 15, duration: 1000 },
+  });
+  campaignWorker.on('failed', (job, err) => {
+    log.error(`campaign ${job?.id} failed: ${err.message}`);
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      campaigns.giveUp(job.data, err).catch((e) => log.error(`campaign giveUp: ${e.message}`));
+    }
+  });
+
   const outboundWorker = new Worker<OutboundJob>(
     OUTBOUND_QUEUE,
     (job) => outbound.deliver(job.data),
@@ -171,7 +194,7 @@ async function bootstrap() {
   const stop = async () => {
     clearInterval(sweeper);
     if (autoReturnTimer) clearInterval(autoReturnTimer);
-    await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close(), sttWorker?.close()]);
+    await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close(), sttWorker?.close(), campaignWorker.close()]);
     connection.disconnect();
     await app.close();
   };

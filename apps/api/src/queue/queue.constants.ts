@@ -4,6 +4,7 @@ export const AI_QUEUE = 'ai-reply';
 export const EMBED_QUEUE = 'embed-products';
 export const NOTIFY_QUEUE = 'owner-notify';
 export const STT_QUEUE = 'stt';
+export const CAMPAIGN_QUEUE = 'campaign';
 
 export interface InboundJob {
   channel: 'telegram' | 'instagram';
@@ -40,4 +41,10 @@ export interface NotifyJob {
 export interface SttJob {
   tenantId: string;
   messageId: string;
+}
+
+/** Send one campaign message to one customer (a row of campaign_deliveries). */
+export interface CampaignJob {
+  tenantId: string;
+  deliveryId: string;
 }

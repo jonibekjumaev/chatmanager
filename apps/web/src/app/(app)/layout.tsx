@@ -11,6 +11,8 @@ import { useAppDispatch, useAppSelector } from '@/store';
 const NAV: { href: string; label: string; soon?: boolean }[] = [
   { href: '/inbox', label: 'Suhbatlar' },
   { href: '/leads', label: 'Buyurtmalar' },
+  { href: '/customers', label: 'Mijozlar' },
+  { href: '/campaigns', label: 'Kampaniyalar' },
   { href: '/products', label: 'Mahsulotlar' },
   { href: '/knowledge', label: 'Bilim bazasi' },
   { href: '/agent', label: 'AI sozlamalari' },

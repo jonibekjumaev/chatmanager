@@ -169,3 +169,50 @@ export interface KnowledgeList {
   items: KnowledgeItem[];
   limits: { title: number; content: number; perShop: number };
 }
+
+export type SegmentKey = 'champions' | 'loyal' | 'new' | 'one_time' | 'at_risk' | 'lost' | 'none';
+export interface SegmentSummary {
+  key: SegmentKey;
+  customers: number;
+  /** Customers a campaign can reach (agreed to messages and linked to the bot). */
+  reachable: number;
+}
+export interface Customer {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  channel: string;
+  notes: string | null;
+  createdAt: string;
+  orders: number;
+  totalSpent: number;
+  lastOrderAt: string | null;
+  segment: Exclude<SegmentKey, 'none'> | null;
+  marketingOptIn: boolean;
+  canReceiveCampaigns: boolean;
+}
+export type OrderStatus = 'new' | 'done' | 'cancelled';
+export interface Order {
+  id: string;
+  contactId: string;
+  leadId: string | null;
+  amount: number;
+  status: OrderStatus;
+  orderedAt: string;
+  note: string | null;
+}
+export interface CustomerDetail extends Customer {
+  orderList: Order[];
+}
+export type Audience = 'all' | SegmentKey;
+export interface Campaign {
+  id: string;
+  name: string;
+  text: string;
+  audience: Audience;
+  status: 'draft' | 'sending' | 'done' | 'cancelled';
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  stats: { total: number; pending: number; sent: number; failed: number; skipped: number };
+}

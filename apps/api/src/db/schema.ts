@@ -72,10 +72,21 @@ export const contacts = pgTable(
     externalUserId: text('external_user_id').notNull(),
     name: text('name'),
     phone: text('phone'),
+    /** Free notes of the owner about this customer. */
+    notes: text('notes'),
+    /**
+     * The customer's private chat with OUR bot (not the business chat). Only known after they
+     * tapped the opt-in link; without it the bot cannot message them.
+     */
+    botChatId: text('bot_chat_id'),
+    marketingOptIn: boolean('marketing_opt_in').notNull().default(false),
+    marketingOptInAt: timestamp('marketing_opt_in_at', { withTimezone: true }),
+    marketingOptOutAt: timestamp('marketing_opt_out_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     unique().on(t.tenantId, t.channel, t.externalUserId),
+    index('contacts_bot_chat_idx').on(t.botChatId),
     index('contacts_tenant_phone_idx').on(t.tenantId, t.phone),
   ],
 );
@@ -265,6 +276,67 @@ export const ownerNotifications = pgTable(
   ],
 );
 
+/** A purchase. Only `done` orders count for customer value and RFM segments. */
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    leadId: uuid('lead_id').references(() => leads.id),
+    /** Whole so'm. */
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    status: text('status').notNull().default('done'), // new | done | cancelled
+    orderedAt: timestamp('ordered_at', { withTimezone: true }).notNull().defaultNow(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('orders_contact_idx').on(t.contactId, t.orderedAt.desc()),
+    // One order per lead: converting twice must not double a customer's revenue.
+    uniqueIndex('orders_lead_idx').on(t.leadId),
+  ],
+);
+
+/** A message the owner sends to a group of customers (a segment) through the bot. */
+export const campaigns = pgTable(
+  'campaigns',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    text: text('text').notNull(),
+    segment: text('segment').notNull(),
+    status: text('status').notNull().default('draft'), // draft | sending | done | cancelled
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [index('campaigns_tenant_idx').on(t.tenantId, t.createdAt.desc())],
+);
+
+/** One recipient of a campaign: written when the campaign starts, so the audience is a snapshot. */
+export const campaignDeliveries = pgTable(
+  'campaign_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id')
+      .notNull()
+      .references(() => contacts.id),
+    status: text('status').notNull().default('pending'), // pending | sent | failed | skipped
+    error: text('error'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [unique().on(t.campaignId, t.contactId), index('campaign_deliveries_status_idx').on(t.campaignId, t.status)],
+);
+
 /**
  * Facts about the shop itself that are not products: delivery, payment, hours, returns, address.
  * The AI reads them with the search_knowledge tool; one short entry per topic works best.
@@ -318,4 +390,7 @@ export const TENANT_SCOPED_TABLES = [
   'owner_notifications',
   'refresh_tokens',
   'knowledge_items',
+  'orders',
+  'campaigns',
+  'campaign_deliveries',
 ] as const;

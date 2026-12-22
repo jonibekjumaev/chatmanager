@@ -39,7 +39,7 @@ export const apiBaseQuery: BaseQueryFn<QueryArg, unknown, QueryError> = async (a
 export const baseApi = createApi({
   reducerPath: 'rq',
   baseQuery: apiBaseQuery,
-  tagTypes: ['Leads', 'Products', 'AgentConfig', 'Notify', 'Knowledge'],
+  tagTypes: ['Leads', 'Products', 'AgentConfig', 'Notify', 'Knowledge', 'Customers', 'Campaigns'],
   endpoints: () => ({}),
 });
 
