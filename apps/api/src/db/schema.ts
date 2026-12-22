@@ -28,6 +28,8 @@ export const tenants = pgTable('tenants', {
   status: text('status').notNull().default('active'),
   notifyChannel: text('notify_channel').notNull().default('telegram'),
   ownerTelegramChatId: text('owner_telegram_chat_id'),
+  /** For the optional phone-call notification (a stub for now). Stored as +998XXXXXXXXX. */
+  ownerPhone: text('owner_phone'),
   createdAt: createdAt(),
 });
 
@@ -209,6 +211,8 @@ export const leads = pgTable(
   'leads',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    /** Arrival order; the pagination cursor (timestamps lose microseconds in JS). */
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
     tenantId: tenantId(),
     conversationId: uuid('conversation_id').references(() => conversations.id),
     contactId: uuid('contact_id').references(() => contacts.id),
@@ -225,6 +229,33 @@ export const leads = pgTable(
   ],
 );
 
+/**
+ * Outbox of messages to the shop owner. A row is written in the same transaction as the
+ * lead or handoff it is about, so the owner is told even if Redis or Telegram is down at that
+ * moment: a sweeper re-queues rows that stay `pending`.
+ */
+export const ownerNotifications = pgTable(
+  'owner_notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    kind: text('kind').notNull(), // lead | handoff | test
+    refId: text('ref_id').notNull(), // lead id, or "<conversation id>:<handoff time>"
+    channel: text('channel'), // how it was actually delivered: telegram | call
+    status: text('status').notNull().default('pending'), // pending | sent | failed
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('owner_notifications_ref_idx').on(t.tenantId, t.kind, t.refId),
+    index('owner_notifications_tenant_idx').on(t.tenantId, t.createdAt.desc()),
+    index('owner_notifications_pending_idx').on(t.status, t.createdAt),
+  ],
+);
+
 /** Every table that carries tenant_id; the RLS migration enables policies on these. */
 export const TENANT_SCOPED_TABLES = [
   'users',
@@ -236,4 +267,5 @@ export const TENANT_SCOPED_TABLES = [
   'products',
   'import_batches',
   'leads',
+  'owner_notifications',
 ] as const;

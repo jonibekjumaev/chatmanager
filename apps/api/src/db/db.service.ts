@@ -31,7 +31,9 @@ export class DbService implements OnModuleDestroy {
     return true;
   }
 
+  private closing?: Promise<void>;
+  /** Idempotent: the worker's own stop handler and Nest's shutdown hooks may both call it. */
   onModuleDestroy() {
-    return this.pool.end();
+    return (this.closing ??= this.pool.end());
   }
 }

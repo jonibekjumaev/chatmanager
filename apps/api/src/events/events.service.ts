@@ -9,7 +9,9 @@ export type RealtimeEvent =
   | { name: 'message:updated'; data: { conversationId: string; message: MessageDto } }
   | { name: 'conversation:updated'; data: { conversation: ConversationDto } }
   | { name: 'lead:new'; data: { lead: LeadDto } }
-  | { name: 'ai:typing'; data: { conversationId: string } };
+  | { name: 'lead:updated'; data: { lead: LeadDto } }
+  | { name: 'ai:typing'; data: { conversationId: string } }
+  | { name: 'notify:failed'; data: { kind: string; refId: string; reason: string } };
 
 export interface LeadDto {
   id: string;

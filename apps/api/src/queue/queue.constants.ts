@@ -2,6 +2,7 @@ export const INBOUND_QUEUE = 'inbound';
 export const OUTBOUND_QUEUE = 'outbound';
 export const AI_QUEUE = 'ai-reply';
 export const EMBED_QUEUE = 'embed-products';
+export const NOTIFY_QUEUE = 'owner-notify';
 
 export interface InboundJob {
   channel: 'telegram';
@@ -26,4 +27,10 @@ export interface AiJob {
 /** Embed every product of this shop whose text changed since it was last embedded. */
 export interface EmbedJob {
   tenantId: string;
+}
+
+/** Deliver one row of `owner_notifications` to the shop owner. */
+export interface NotifyJob {
+  tenantId: string;
+  notificationId: string;
 }

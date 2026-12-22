@@ -22,10 +22,15 @@ import {
   EmbedJob,
   INBOUND_QUEUE,
   InboundJob,
+  NOTIFY_QUEUE,
+  NotifyJob,
   OUTBOUND_QUEUE,
   OutboundJob,
 } from './queue/queue.constants';
 import { loadEnv } from './config/env';
+import { NotificationsModule } from './notifications/notifications.module';
+import { OwnerNotifier } from './notifications/owner-notifier.service';
+import { OwnerLinkService } from './notifications/owner-link.service';
 
 const aiEnabled = loadEnv().AI_ENABLED;
 const embeddingsEnabled = loadEnv().EMBEDDINGS_ENABLED;
@@ -36,6 +41,7 @@ const embeddingsEnabled = loadEnv().EMBEDDINGS_ENABLED;
     EventsModule,
     IngestModule,
     OutboundModule,
+    NotificationsModule,
     CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
     ...(aiEnabled ? [AgentModule as DynamicModule | typeof AgentModule] : []),
@@ -50,12 +56,16 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const ingest = app.get(IngestService);
   const outbound = app.get(OutboundService);
+  const notifier = app.get(OwnerNotifier);
+  const ownerLink = app.get(OwnerLinkService);
   const connection = new IORedis(loadEnv().REDIS_URL, { maxRetriesPerRequest: null });
 
   const worker = new Worker<InboundJob>(
     INBOUND_QUEUE,
     async (job) => {
       const update = job.data.update as TelegramUpdate;
+      // "/start <token>" from the owner connects their chat for notifications.
+      if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
       const msg = telegramToInbound(update);
       if (!msg) return { status: 'ignored' };
       return ingest.ingest(msg, update);
@@ -99,10 +109,30 @@ async function bootstrap() {
       outbound.markFailed(job.data).catch((e) => log.error(`markFailed: ${e.message}`));
     }
   });
+  const notifyWorker = new Worker<NotifyJob>(NOTIFY_QUEUE, (job) => notifier.deliver(job.data), {
+    connection,
+    concurrency: 5,
+  });
+  notifyWorker.on('failed', (job, err) => {
+    log.error(`notify ${job?.id} failed: ${err.message}`);
+    // Out of retries: the notification row says "failed" and the dashboard is told.
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) {
+      notifier.markFailed(job.data, err).catch((e) => log.error(`markFailed: ${e.message}`));
+    }
+  });
+  // Safety net: queue notifications whose job was lost (Redis was down, worker crashed).
+  const sweeper = setInterval(() => {
+    notifier.sweep().then(
+      (n) => n > 0 && log.warn(`re-queued ${n} stuck owner notification(s)`),
+      (e) => log.error(`sweep failed: ${e.message}`),
+    );
+  }, 60_000);
+  sweeper.unref();
   log.log('worker started');
 
   const stop = async () => {
-    await Promise.all([worker.close(), outboundWorker.close(), aiWorker?.close(), embedWorker?.close()]);
+    clearInterval(sweeper);
+    await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close()]);
     connection.disconnect();
     await app.close();
   };

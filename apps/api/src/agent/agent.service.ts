@@ -6,8 +6,9 @@ import { Db, DbService } from '../db/db.service';
 import { agentConfigs, contacts, conversations, messages } from '../db/schema';
 import { EventsService } from '../events/events.service';
 import { LLM_CLIENT, LlmClient, LlmMessage, LlmUsage } from '../llm/llm.client';
-import { AiJob, OutboundJob } from '../queue/queue.constants';
-import { OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module';
+import { AiJob, NotifyJob, OutboundJob } from '../queue/queue.constants';
+import { NOTIFY_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module';
+import { dispatchNotification, recordNotification } from '../notifications/outbox';
 import { ProductSearchService } from '../catalog/search.service';
 import { toLlmHistory } from './history';
 import { buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
@@ -44,6 +45,7 @@ export class AgentService {
     @Inject(OUTBOUND_QUEUE_TOKEN) private readonly outbound: Queue<OutboundJob>,
     @Inject(AGENT_OPTIONS) private readonly opts: AgentOptions,
     private readonly search: ProductSearchService,
+    @Inject(NOTIFY_QUEUE_TOKEN) private readonly notifyQueue: Queue<NotifyJob>,
   ) {}
 
   async reply(job: AiJob): Promise<AiResult> {
@@ -82,6 +84,7 @@ export class AgentService {
         state.handedOff = true;
         state.handoffReason = reason;
       },
+      notifyOwner: (id) => dispatchNotification(this.notifyQueue, tenantId, id, this.log),
     }, this.search);
     const run = await this.runLoop(buildSystemPrompt(start.config), start.history, tools);
 
@@ -161,17 +164,22 @@ export class AgentService {
 
   /** Switch to human mode, remember why, tell the dashboards. Safe to call twice. */
   async handoff(tenantId: string, conversationId: string, reason: string): Promise<void> {
-    const conv = await this.dbs.withTenant(tenantId, async (tx) => {
+    const res = await this.dbs.withTenant(tenantId, async (tx) => {
+      const handoffAt = new Date();
       const [updated] = await tx
         .update(conversations)
-        .set({ mode: 'human', handoffReason: reason, handoffAt: new Date() })
+        .set({ mode: 'human', handoffReason: reason, handoffAt })
         .where(and(eq(conversations.id, conversationId), eq(conversations.mode, 'ai')))
         .returning();
-      if (!updated) return null; // already human or paused: keep the original reason
+      if (!updated) return null; // already human or paused: keep the original reason, tell nobody twice
       const [contact] = await tx.select().from(contacts).where(eq(contacts.id, updated.contactId));
-      return toConversationDto(updated, contact);
+      // Same transaction as the mode change: the owner is told about every real handoff.
+      const note = await recordNotification(tx, tenantId, 'handoff', `${conversationId}:${handoffAt.toISOString()}`);
+      return { conv: toConversationDto(updated, contact), notificationId: note.id };
     });
-    if (conv) await this.events.publish(tenantId, { name: 'conversation:updated', data: { conversation: conv } });
+    if (!res) return;
+    await dispatchNotification(this.notifyQueue, tenantId, res.notificationId, this.log);
+    await this.events.publish(tenantId, { name: 'conversation:updated', data: { conversation: res.conv } });
   }
 
   /** null = the job is still the right one to answer. */

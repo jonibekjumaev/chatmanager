@@ -35,8 +35,14 @@ MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
 | PATCH | `/conversations/:id/mode` | `{mode: ai\|human\|paused}` |
 | POST | `/conversations/:id/read` | clears unread count |
 | GET / PUT | `/agent-config` | the shop's rules; PUT is owner-only and bumps `version` |
+| GET | `/leads?status=&limit=&cursor=` | newest first |
+| GET / PATCH | `/leads/:id` | PATCH `{status: new\|contacted\|won\|lost, note}` (agents too) |
+| GET / PATCH | `/notify-settings` | `{channel: telegram\|call, phone}`; PATCH is owner-only |
+| POST | `/notify-settings/telegram-link` | one-time `t.me` link (15 min) that connects the owner's chat |
+| POST | `/notify-settings/test` | queues a real test message to the owner |
+| GET / DELETE | `/notify-settings/history`, `/notify-settings/telegram` | delivery log; disconnect |
 
-Socket.IO: connect with `auth: { token }`. Events: `message:new`, `message:updated`, `conversation:updated`. Emitted only after the DB commit; on reconnect call `messages?after=<last seq>`.
+Socket.IO: connect with `auth: { token }`. Events: `message:new`, `message:updated`, `conversation:updated`, `lead:new`, `lead:updated`, `ai:typing`, `notify:failed`. Emitted only after the DB commit; on reconnect call `messages?after=<last seq>`.
 
 ## Product catalog (owner only, `Authorization: Bearer ...`)
 Import is three steps, and nothing touches the catalog until the last one:
@@ -57,6 +63,15 @@ Off by default. Set `AI_ENABLED=true` and Anthropic credentials (`ANTHROPIC_API_
 - Right before saving, the conversation row is locked and the mode and newest message are re-checked, so a reply is never sent after a human took over or the customer wrote again.
 - If the model refuses, runs out of tokens, loops, or the LLM is down after all retries, the chat is handed to a human instead of staying silent.
 - Model is `LLM_MODEL` (default `claude-haiku-5-5`, the "small model" of the architecture doc) behind the `LlmClient` interface; token usage and config version are stored on every AI message.
+
+## Telling the shop owner (leads and handoffs)
+One `OwnerNotifier` (`src/notifications`); how it reaches the owner is a strategy chosen by `tenants.notify_channel`:
+- `telegram` (default): a bot message to the owner's own chat with name, phone, product, note and a chat link. Needs `TELEGRAM_BOT_TOKEN`; for the "connect" link also `TELEGRAM_BOT_USERNAME`, and the webhook must receive plain `message` updates (the default). The owner presses the link, then Start; no chat id is ever typed.
+- `call`: a **stub** that only logs. It reports itself unavailable, so the notifier falls back to Telegram and the notification is never lost. A real provider replaces `CallStubStrategy` later.
+
+Messages: a new lead (`create_lead`), and every handoff to a human (the model asked, or it refused, looped or the LLM was down), with the reason and the customer's last message.
+
+Reliability: the notification row (`owner_notifications`) is written in the same transaction as the lead or handoff, so if that commits the owner is told eventually. A queue job delivers it (10 attempts, backoff up to ~30 min); a worker sweeper re-queues rows stuck in `pending` (Redis was down, worker died). Permanent errors (bot blocked, no chat connected) are not retried: the row becomes `failed` with the reason (`/notify-settings/history`) and the dashboard gets `notify:failed`. The same event never alerts twice (unique per kind + ref); the row is locked while sending. Known limit: a crash between Telegram accepting and our commit can send one message twice.
 
 ## Tenant isolation
 Every tenant table has a row-level security policy on `app_tenant_id()`. The API connects as the non-owner role `chatmanager_app` (owners bypass RLS) and runs each request in `DbService.withTenant()`. With no tenant set, queries return zero rows. `resolve_tenant()` is the only cross-tenant lookup (webhook: connection id -> tenant).

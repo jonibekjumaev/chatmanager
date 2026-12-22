@@ -33,6 +33,7 @@ run('AI agent', () => {
   let productB: string;
   let published: { name: string; data: any }[];
   let queued: { tenantId: string; messageId: string }[];
+  let notified: { tenantId: string; notificationId: string }[];
   let dbs: import('../src/db/db.service').DbService;
   let AgentService: typeof import('../src/agent/agent.service').AgentService;
   let ProductSearchService: typeof import('../src/catalog/search.service').ProductSearchService;
@@ -45,6 +46,7 @@ run('AI agent', () => {
       { add: async (_n: string, d: { tenantId: string; messageId: string }) => void queued.push(d) } as never,
       { historyLimit: 20, maxSteps, maxTokens: 1000 },
       new ProductSearchService(dbs, null),
+      { add: async (_n: string, d: { tenantId: string; notificationId: string }) => void notified.push(d) } as never,
     );
   const job = () => ({ tenantId: A, conversationId: conv, triggerSeq: trigger });
   const q = async <T = any>(sql: string, p: unknown[] = []) => (await owner.query(sql, p)).rows as T[];
@@ -78,7 +80,8 @@ run('AI agent', () => {
   beforeEach(async () => {
     published = [];
     queued = [];
-    await owner.query('truncate messages, leads, conversations, contacts cascade');
+    notified = [];
+    await owner.query('truncate messages, leads, conversations, contacts, owner_notifications cascade');
     const c = (await q(`insert into contacts(tenant_id, channel, external_user_id, name) values ($1,'telegram','1','Ali') returning id`, [A]))[0].id;
     conv = (await q(
       `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at, last_message_text)
@@ -147,6 +150,27 @@ run('AI agent', () => {
     expect(leads[0]).toMatchObject({ phone: '+998901234567', name: 'Ali', product_id: productA, status: 'new' });
     expect((await q(`select phone from contacts`))[0].phone).toBe('+998901234567');
     expect(published.filter((e) => e.name === 'lead:new')).toHaveLength(1);
+    // the owner is told exactly once, even though the model called the tool twice
+    const notes = await q(`select kind, ref_id, status from owner_notifications`);
+    expect(notes).toEqual([{ kind: 'lead', ref_id: leads[0].id, status: 'pending' }]);
+    expect(notified).toHaveLength(1);
+  });
+
+  it('a lead is still saved and recorded for the owner when the notify queue is down', async () => {
+    const llm = new FakeLlm((_r, n) => (n === 1 ? toolUse('create_lead', { name: 'Ali', phone: '901234567' }) : text('Rahmat!')));
+    const svc = new AgentService(
+      dbs,
+      { publish: async () => undefined } as never,
+      llm,
+      { add: async () => undefined } as never,
+      { historyLimit: 20, maxSteps: 6, maxTokens: 1000 },
+      new ProductSearchService(dbs, null),
+      { add: async () => { throw new Error('redis down'); } } as never,
+    );
+    await svc.reply(job());
+    expect(await q(`select 1 from leads`)).toHaveLength(1);
+    // the sweeper will pick this row up
+    expect((await q(`select status from owner_notifications`))[0].status).toBe('pending');
   });
 
   it('create_lead rejects an invalid phone and tells the model', async () => {
@@ -178,6 +202,20 @@ run('AI agent', () => {
     expect(r.status).toBe('replied');
     expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'Customer complains' });
     expect(await q(`select 1 from messages where direction='out'`)).toHaveLength(1);
+    // the owner is alerted with the reason's conversation, once
+    const notes = await q(`select kind, ref_id from owner_notifications`);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].kind).toBe('handoff');
+    expect(notes[0].ref_id.startsWith(`${conv}:`)).toBe(true);
+    expect(notified).toHaveLength(1);
+  });
+
+  it('a second handoff of an already-human chat does not alert the owner again', async () => {
+    const svc = make(new FakeLlm(() => text('x')));
+    await svc.handoff(A, conv, 'first reason');
+    await svc.handoff(A, conv, 'second reason');
+    expect(await q(`select 1 from owner_notifications`)).toHaveLength(1);
+    expect((await q(`select handoff_reason from conversations`))[0].handoff_reason).toBe('first reason');
   });
 
   it('does not call the model when the chat is not in ai mode', async () => {
@@ -247,5 +285,6 @@ run('AI agent', () => {
     expect((await q(`select mode from conversations`))[0].mode).toBe('ai');
     await svc.handleFailure(job(), new Error('529 overloaded'));
     expect((await q(`select mode, handoff_reason from conversations`))[0]).toEqual({ mode: 'human', handoff_reason: 'The AI assistant was unavailable' });
+    expect(await q(`select 1 from owner_notifications where kind='handoff'`)).toHaveLength(1);
   });
 });

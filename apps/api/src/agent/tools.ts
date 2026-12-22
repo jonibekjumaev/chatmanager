@@ -5,6 +5,8 @@ import { contacts, conversations, leads, products } from '../db/schema';
 import { EventsService, LeadDto } from '../events/events.service';
 import { ProductSearchService } from '../catalog/search.service';
 import { normalizeUzPhone } from '../leads/phone';
+import { toLeadDto } from '../leads/dto';
+import { recordNotification } from '../notifications/outbox';
 import type { LlmTool } from '../llm/llm.client';
 
 export interface ToolContext {
@@ -21,6 +23,8 @@ export interface ToolOutcome {
 /** Side effects the agent loop must know about. */
 export interface ToolHooks {
   handoff(reason: string): Promise<void>;
+  /** Queue the owner notification that was recorded together with a new lead. */
+  notifyOwner(notificationId: string): Promise<void>;
 }
 
 const MAX_RESULTS = 5;
@@ -190,29 +194,22 @@ export class ToolExecutor {
         .select()
         .from(leads)
         .where(and(eq(leads.conversationId, conversationId), eq(leads.phone, phone), eq(leads.status, 'new')));
-      if (existing) return { lead: existing, created: false, error: undefined };
+      if (existing) return { lead: existing, created: false, notificationId: null, error: undefined };
 
       const [lead] = await tx
         .insert(leads)
         .values({ tenantId, conversationId, contactId: conv.contactId, name: a.name, phone, productId, note: a.note ?? null })
         .returning();
       await tx.update(contacts).set({ phone, name: a.name }).where(eq(contacts.id, conv.contactId));
-      return { lead, created: true, error: undefined };
+      // Same transaction as the lead: if the lead exists, the owner WILL be told.
+      const note = await recordNotification(tx, tenantId, 'lead', lead.id);
+      return { lead, created: true, notificationId: note.id, error: undefined };
     });
 
     if (result.error !== undefined) return fail(result.error);
     if (result.created) {
-      const l = result.lead;
-      const dto: LeadDto = {
-        id: l.id,
-        conversationId: l.conversationId,
-        name: l.name,
-        phone: l.phone,
-        productId: l.productId,
-        note: l.note,
-        status: l.status,
-        createdAt: l.createdAt.toISOString(),
-      };
+      const dto: LeadDto = toLeadDto(result.lead);
+      if (result.notificationId) await this.hooks.notifyOwner(result.notificationId);
       await this.events.publish(tenantId, { name: 'lead:new', data: { lead: dto } });
     }
     return ok({ ok: true, lead_id: result.lead.id, already_saved: !result.created });

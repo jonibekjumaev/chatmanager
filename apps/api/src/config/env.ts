@@ -7,6 +7,8 @@ const EnvSchema = z.object({
   TELEGRAM_WEBHOOK_SECRET: z.string().min(8),
   /** Bot API token used to send replies. Optional so the API can boot without it. */
   TELEGRAM_BOT_TOKEN: z.string().optional(),
+  /** Without the leading @. Used for the "connect your Telegram" link sent to the owner. */
+  TELEGRAM_BOT_USERNAME: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(12 * 60 * 60),
   /** AI replies are off until explicitly enabled (needs Anthropic credentials). */
