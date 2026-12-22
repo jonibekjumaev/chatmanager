@@ -37,6 +37,7 @@ run('AI agent', () => {
   let dbs: import('../src/db/db.service').DbService;
   let AgentService: typeof import('../src/agent/agent.service').AgentService;
   let ProductSearchService: typeof import('../src/catalog/search.service').ProductSearchService;
+  let KnowledgeService: typeof import('../src/knowledge/knowledge.service').KnowledgeService;
 
   const make = (llm: LlmClient, maxSteps = 6) =>
     new AgentService(
@@ -47,6 +48,7 @@ run('AI agent', () => {
       { historyLimit: 20, maxSteps, maxTokens: 1000 },
       new ProductSearchService(dbs, null),
       { add: async (_n: string, d: { tenantId: string; notificationId: string }) => void notified.push(d) } as never,
+      new KnowledgeService(dbs),
     );
   const job = () => ({ tenantId: A, conversationId: conv, triggerSeq: trigger });
   const q = async <T = any>(sql: string, p: unknown[] = []) => (await owner.query(sql, p)).rows as T[];
@@ -57,6 +59,7 @@ run('AI agent', () => {
     process.env.JWT_SECRET = 'x'.repeat(40);
     ({ AgentService } = await import('../src/agent/agent.service'));
     ({ ProductSearchService } = await import('../src/catalog/search.service'));
+    ({ KnowledgeService } = await import('../src/knowledge/knowledge.service'));
     const { DbService } = await import('../src/db/db.service');
     dbs = new DbService();
     owner = new Pool({ connectionString: ownerUrl });
@@ -104,6 +107,29 @@ run('AI agent', () => {
     // The model got the shop's rules in the system prompt and the customer's text.
     expect(llm.calls[0].system).toContain('Delivery in Termiz');
     expect(llm.calls[0].messages).toEqual([{ role: 'user', content: 'Praga tort narxi qancha?' }]);
+  });
+
+  it('search_knowledge answers from this shop\'s knowledge base only', async () => {
+    await owner.query(`truncate knowledge_items`);
+    await owner.query(`insert into knowledge_items(tenant_id, title, content) values ($1,'Yetkazib berish','Termiz bo‘ylab 20 000 so‘m'), ($2,'Yetkazib berish','Boshqa do‘kon: bepul')`, [A, B]);
+    let toolResult = '';
+    const llm = new FakeLlm((req, n) => {
+      if (n === 1) return toolUse('search_knowledge', { query: 'yetkazib berish narxi' });
+      const last = req.messages.at(-1)!.content as { content?: string }[];
+      toolResult = JSON.stringify(last);
+      return text('20 000 so\'m');
+    });
+    expect((await make(llm).reply(job())).status).toBe('replied');
+    expect(toolResult).toContain('20 000');
+    expect(toolResult).not.toContain('Boshqa do');
+    expect(llm.calls[0].tools?.map((t) => t.name)).toContain('search_knowledge');
+    expect(llm.calls[0].system).toContain('search_knowledge');
+  });
+
+  it('search_knowledge with an empty query is a tool error, not a crash', async () => {
+    const llm = new FakeLlm((req, n) => (n === 1 ? toolUse('search_knowledge', { query: '' }) : text('Bilmayman')));
+    expect((await make(llm).reply(job())).status).toBe('replied');
+    expect(JSON.stringify(llm.calls[1].messages.at(-1))).toContain('invalid arguments');
   });
 
   describe('monthly token limit', () => {

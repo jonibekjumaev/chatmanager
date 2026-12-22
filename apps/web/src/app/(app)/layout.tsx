@@ -12,6 +12,7 @@ const NAV: { href: string; label: string; soon?: boolean }[] = [
   { href: '/inbox', label: 'Suhbatlar' },
   { href: '/leads', label: 'Buyurtmalar' },
   { href: '/products', label: 'Mahsulotlar' },
+  { href: '/knowledge', label: 'Bilim bazasi' },
   { href: '/agent', label: 'AI sozlamalari' },
 ];
 

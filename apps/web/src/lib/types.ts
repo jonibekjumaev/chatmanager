@@ -115,6 +115,8 @@ export interface AgentConfig {
   handoffConditions: string[];
   workingHours: string | null;
   customInstructions: string | null;
+  /** Minutes of silence after which a chat in human mode goes back to the AI. null = never. */
+  autoReturnMinutes: number | null;
   version: number;
 }
 export type AgentConfigInput = Omit<AgentConfig, 'version'>;
@@ -153,4 +155,15 @@ export interface AiUsage {
   used: number;
   /** 0 = unlimited */
   limit: number;
+}
+
+export interface KnowledgeItem {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: string;
+}
+export interface KnowledgeList {
+  items: KnowledgeItem[];
+  limits: { title: number; content: number; perShop: number };
 }

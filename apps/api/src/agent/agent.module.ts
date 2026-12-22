@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { CatalogSearchModule } from '../catalog/catalog-search.module';
+import { KnowledgeModule } from '../knowledge/knowledge.module';
 import { loadEnv } from '../config/env';
 import { AnthropicLlmClient } from '../llm/anthropic.client';
 import { LLM_CLIENT } from '../llm/llm.client';
+import { AutoReturnService } from './auto-return.service';
 import { AGENT_OPTIONS, AgentOptions, AgentService } from './agent.service';
 
 @Module({
-  imports: [CatalogSearchModule],
+  imports: [CatalogSearchModule, KnowledgeModule],
   providers: [
     {
       provide: LLM_CLIENT,
@@ -24,7 +26,8 @@ import { AGENT_OPTIONS, AgentOptions, AgentService } from './agent.service';
       },
     },
     AgentService,
+    AutoReturnService,
   ],
-  exports: [AgentService],
+  exports: [AgentService, AutoReturnService],
 })
 export class AgentModule {}

@@ -15,6 +15,7 @@ import { CatalogSearchModule } from './catalog/catalog-search.module';
 import { EmbeddingService } from './catalog/embedding/embedding.service';
 import { AgentModule } from './agent/agent.module';
 import { AgentService } from './agent/agent.service';
+import { AutoReturnService } from './agent/auto-return.service';
 import {
   AI_QUEUE,
   AiJob,
@@ -81,6 +82,7 @@ async function bootstrap() {
   worker.on('failed', (job, err) => log.error(`job ${job?.id} failed: ${err.message}`));
 
   let aiWorker: Worker<AiJob> | undefined;
+  let autoReturnTimer: ReturnType<typeof setInterval> | undefined;
   if (aiEnabled) {
     const agent = app.get(AgentService);
     aiWorker = new Worker<AiJob>(AI_QUEUE, (job) => agent.reply(job.data), { connection, concurrency: 5 });
@@ -92,6 +94,15 @@ async function bootstrap() {
       }
     });
     log.log('AI reply worker started');
+    // Chats in human mode that went quiet go back to the AI (only for shops that turned it on).
+    const autoReturn = app.get(AutoReturnService);
+    autoReturnTimer = setInterval(() => {
+      autoReturn.sweep().then(
+        (n) => n > 0 && log.log(`${n} chat(s) went back to the AI`),
+        (e) => log.error(`auto-return sweep failed: ${e.message}`),
+      );
+    }, 60_000);
+    autoReturnTimer.unref();
   }
 
   let embedWorker: Worker<EmbedJob> | undefined;
@@ -153,6 +164,7 @@ async function bootstrap() {
 
   const stop = async () => {
     clearInterval(sweeper);
+    if (autoReturnTimer) clearInterval(autoReturnTimer);
     await Promise.all([worker.close(), outboundWorker.close(), notifyWorker.close(), aiWorker?.close(), embedWorker?.close(), sttWorker?.close()]);
     connection.disconnect();
     await app.close();

@@ -16,7 +16,7 @@ const as = (role: 'owner' | 'agent') => (s: any) =>
 
 const config = (o = {}) => ({
   businessName: 'Termiz Tort', tone: 'samimiy', languages: ['uz', 'ru'], rules: ['Narxni katalogdan ayting'], handoffConditions: [],
-  workingHours: null, customInstructions: null, version: 4, ...o,
+  workingHours: null, customInstructions: null, autoReturnMinutes: null, version: 4, ...o,
 });
 const notify = (o = {}) => ({ channel: 'telegram', phone: null, telegramConnected: true, botConfigured: true, canLink: true, ...o });
 const base = (extra: Parameters<typeof fakeApi>[0] = {}) =>

@@ -10,6 +10,7 @@ import { AiJob, NotifyJob, OutboundJob } from '../queue/queue.constants';
 import { NOTIFY_QUEUE_TOKEN, OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module';
 import { dispatchNotification, recordNotification } from '../notifications/outbox';
 import { ProductSearchService } from '../catalog/search.service';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 import { toLlmHistory } from './history';
 import { monthlyUsage } from './usage';
 import { AgentConfigInput, buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
@@ -58,6 +59,7 @@ export class AgentService {
     @Inject(AGENT_OPTIONS) private readonly opts: AgentOptions,
     private readonly search: ProductSearchService,
     @Inject(NOTIFY_QUEUE_TOKEN) private readonly notifyQueue: Queue<NotifyJob>,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   async reply(job: AiJob): Promise<AiResult> {
@@ -105,7 +107,7 @@ export class AgentService {
         state.handoffReason = reason;
       },
       notifyOwner: (id) => dispatchNotification(this.notifyQueue, tenantId, id, this.log),
-    }, this.search);
+    }, this.search, this.knowledge);
     const run = await this.runLoop(buildSystemPrompt(start.config), start.history, tools);
 
     if (run.kind === 'failed') {
@@ -216,6 +218,7 @@ export class AgentService {
       { tenantId, conversationId: PLAYGROUND_CONVERSATION, dryRun: true },
       { handoff: async (reason) => void (handoff = reason), notifyOwner: async () => undefined },
       this.search,
+      this.knowledge,
     );
     const traced = {
       run: async (name: string, toolInput: unknown) => {

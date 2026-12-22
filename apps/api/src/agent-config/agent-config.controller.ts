@@ -38,6 +38,8 @@ const ConfigBody = z.object({
   handoffConditions: z.array(line(300)).max(20).default([]),
   workingHours: z.string().trim().max(300).nullish(),
   customInstructions: z.string().trim().max(MAX_CUSTOM_INSTRUCTIONS).nullish(),
+  /** Give a chat back to the AI after this many quiet minutes in human mode. null = never. */
+  autoReturnMinutes: z.number().int().min(5).max(1440).nullish(),
 });
 
 const PlaygroundBody = z.object({
@@ -116,6 +118,7 @@ export class AgentConfigController {
       handoffConditions: body.handoffConditions,
       workingHours: body.workingHours ?? null,
       customInstructions: body.customInstructions ?? null,
+      autoReturnMinutes: body.autoReturnMinutes ?? null,
     };
     const [c] = await this.dbs.withTenant(a.tenantId, (tx) =>
       tx
@@ -137,6 +140,7 @@ function view(c: typeof agentConfigs.$inferSelect) {
     handoffConditions: c.handoffConditions,
     workingHours: c.workingHours,
     customInstructions: c.customInstructions,
+    autoReturnMinutes: c.autoReturnMinutes,
     version: c.version,
   };
 }

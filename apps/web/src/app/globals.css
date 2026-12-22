@@ -126,3 +126,8 @@ label.inline { display: flex; gap: 8px; align-items: center; } label.inline inpu
 .usage .fill { height: 100%; background: #2f9e44; }
 .usage .fill.warn { background: #f08c00; }
 .usage .fill.over { background: #e03131; }
+.card-row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; }
+.card-row h3 { margin: 0; font-size: 15px; }
+.card-row .pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+fieldset.stack { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.check { display: flex; gap: 8px; align-items: center; }

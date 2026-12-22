@@ -1,7 +1,7 @@
 'use client';
 
 import type { AgentConfigInput } from '@/lib/types';
-import { MAX_CUSTOM } from './agentConfig';
+import { AUTO_RETURN_MAX, AUTO_RETURN_MIN, MAX_CUSTOM } from './agentConfig';
 
 function ListEditor({ label, hint, items, onChange, disabled }: { label: string; hint: string; items: string[]; onChange: (v: string[]) => void; disabled: boolean }) {
   return (
@@ -92,6 +92,34 @@ export function AgentForm({ value, onChange, readOnly }: { value: AgentConfigInp
         disabled={readOnly}
         onChange={(v) => set('handoffConditions', v)}
       />
+      <fieldset className="stack">
+        <legend>Suhbatni AI ga qaytarish</legend>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.autoReturnMinutes !== null && value.autoReturnMinutes !== undefined}
+            disabled={readOnly}
+            onChange={(e) => set('autoReturnMinutes', e.target.checked ? 30 : null)}
+          />
+          Operator javob bergandan keyin jim qolsa, suhbat avtomatik AI ga qaytsin
+        </label>
+        {value.autoReturnMinutes !== null && value.autoReturnMinutes !== undefined && (
+          <label>
+            Necha daqiqa jim turgandan keyin (5–1440)
+            <input
+              type="number"
+              min={AUTO_RETURN_MIN}
+              max={AUTO_RETURN_MAX}
+              value={Number.isNaN(value.autoReturnMinutes) ? '' : value.autoReturnMinutes}
+              disabled={readOnly}
+              onChange={(e) => set('autoReturnMinutes', e.target.value === '' ? NaN : Number(e.target.value))}
+            />
+          </label>
+        )}
+        <span className="muted small">
+          Mijoz yozgan va hech kim javob bermagan xabarga AI shu payt javob beradi. “Pauza” holatidagi suhbatlarga tegilmaydi.
+        </span>
+      </fieldset>
       <label>
         Qo‘shimcha ko‘rsatma
         <textarea

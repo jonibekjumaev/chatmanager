@@ -4,6 +4,7 @@ import { DbService } from '../db/db.service';
 import { contacts, conversations, leads, products } from '../db/schema';
 import { EventsService, LeadDto } from '../events/events.service';
 import { ProductSearchService } from '../catalog/search.service';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 import { normalizeUzPhone } from '../leads/phone';
 import { toLeadDto } from '../leads/dto';
 import { recordNotification } from '../notifications/outbox';
@@ -51,6 +52,16 @@ export const TOOL_DEFINITIONS: LlmTool[] = [
     },
   },
   {
+    name: 'search_knowledge',
+    description:
+      "Look up facts about the shop itself that are not products: delivery, payment, opening hours, address, returns, custom-order rules. Use it for any such question before answering. Returns up to 3 entries written by the shop owner; if nothing matches, you do not know the answer.",
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'The topic, e.g. "yetkazib berish" or "delivery price". Short keywords work best.' } },
+      required: ['query'],
+    },
+  },
+  {
     name: 'get_product',
     description: 'Get all details of one product by its id (from search_products).',
     inputSchema: {
@@ -92,6 +103,7 @@ const SearchInput = z.object({
   category: z.string().max(100).optional(),
   exclude_allergens: z.array(z.string().max(50)).max(10).optional(),
 });
+const KnowledgeInput = z.object({ query: z.string().trim().min(1).max(200) });
 const GetInput = z.object({ product_id: z.string().uuid() });
 const LeadInput = z.object({
   name: z.string().trim().min(1).max(100),
@@ -129,6 +141,7 @@ export class ToolExecutor {
     private readonly ctx: ToolContext,
     private readonly hooks: ToolHooks,
     private readonly search: ProductSearchService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   async run(name: string, input: unknown): Promise<ToolOutcome> {
@@ -136,6 +149,8 @@ export class ToolExecutor {
       switch (name) {
         case 'search_products':
           return await this.searchProducts(input);
+        case 'search_knowledge':
+          return await this.searchKnowledge(input);
         case 'get_product':
           return await this.getProduct(input);
         case 'create_lead':
@@ -164,6 +179,12 @@ export class ToolExecutor {
       excludeAllergens: a.exclude_allergens,
     }, MAX_RESULTS);
     return ok({ count: rows.length, products: rows.map((p) => productView(p, false)) });
+  }
+
+  private async searchKnowledge(raw: unknown): Promise<ToolOutcome> {
+    const a = KnowledgeInput.parse(raw);
+    const items = await this.knowledge.search(this.ctx.tenantId, a.query);
+    return ok({ count: items.length, entries: items.map((i) => ({ title: i.title, content: i.content })) });
   }
 
   private async getProduct(raw: unknown): Promise<ToolOutcome> {

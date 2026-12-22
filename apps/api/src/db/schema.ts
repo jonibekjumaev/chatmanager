@@ -152,6 +152,8 @@ export const agentConfigs = pgTable('agent_configs', {
   handoffConditions: jsonb('handoff_conditions'),
   workingHours: jsonb('working_hours'),
   customInstructions: text('custom_instructions'),
+  /** Give a chat back to the AI after this many quiet minutes in human mode. null = never. */
+  autoReturnMinutes: integer('auto_return_minutes'),
   version: integer('version').notNull().default(1),
   createdAt: createdAt(),
 });
@@ -262,6 +264,23 @@ export const ownerNotifications = pgTable(
 );
 
 /**
+ * Facts about the shop itself that are not products: delivery, payment, hours, returns, address.
+ * The AI reads them with the search_knowledge tool; one short entry per topic works best.
+ */
+export const knowledgeItems = pgTable(
+  'knowledge_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('knowledge_items_tenant_idx').on(t.tenantId, t.updatedAt.desc())],
+);
+
+/**
  * Refresh tokens: opaque random secrets, stored only as a SHA-256 hash. Every use rotates the
  * token (old one revoked, new one in the same `family`). Presenting a revoked token means it
  * was copied: the whole family is revoked.
@@ -296,4 +315,5 @@ export const TENANT_SCOPED_TABLES = [
   'leads',
   'owner_notifications',
   'refresh_tokens',
+  'knowledge_items',
 ] as const;

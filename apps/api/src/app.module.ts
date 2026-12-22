@@ -10,6 +10,7 @@ import { ConversationsModule } from './conversations/conversations.module';
 import { DbModule } from './db/db.module';
 import { EventsModule } from './events/events.module';
 import { LeadsModule } from './leads/leads.module';
+import { KnowledgeApiModule } from './knowledge/knowledge.module';
 import { NotifySettingsModule } from './notifications/notify-settings.module';
 import { HealthController } from './health/health.controller';
 import { QueueModule } from './queue/queue.module';
@@ -32,6 +33,7 @@ import { TelegramWebhookController } from './webhooks/telegram.controller';
     CatalogModule,
     LeadsModule,
     NotifySettingsModule,
+    KnowledgeApiModule,
     RealtimeModule,
     // The playground needs the agent; the Anthropic client is only created when AI is switched on.
     ...(loadEnv().AI_ENABLED ? [AgentModule] : []),

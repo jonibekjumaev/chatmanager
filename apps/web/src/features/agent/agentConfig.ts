@@ -1,6 +1,8 @@
 import type { AgentConfig, AgentConfigInput } from '@/lib/types';
 
 export const MAX_CUSTOM = 2000;
+export const AUTO_RETURN_MIN = 5;
+export const AUTO_RETURN_MAX = 1440;
 export const emptyConfig = (): AgentConfigInput => ({
   businessName: '',
   tone: null,
@@ -9,6 +11,7 @@ export const emptyConfig = (): AgentConfigInput => ({
   handoffConditions: [],
   workingHours: null,
   customInstructions: null,
+  autoReturnMinutes: null,
 });
 
 export function fromServer(c: AgentConfig | null | undefined): AgentConfigInput {
@@ -29,6 +32,7 @@ export function normalize(c: AgentConfigInput): AgentConfigInput {
     handoffConditions: c.handoffConditions.map((r) => r.trim()).filter(Boolean),
     workingHours: t(c.workingHours),
     customInstructions: t(c.customInstructions),
+    autoReturnMinutes: c.autoReturnMinutes ?? null,
   };
 }
 
@@ -44,5 +48,9 @@ export function validate(c: AgentConfigInput): string | null {
   if (n.rules.length > 30) return 'Qoidalar 30 tadan oshmasin';
   if (n.handoffConditions.length > 20) return 'Operatorga o‘tkazish shartlari 20 tadan oshmasin';
   if ([...n.rules, ...n.handoffConditions].some((r) => r.length > 300)) return 'Har bir qoida 300 belgidan oshmasin';
+  const m = n.autoReturnMinutes;
+  if (m !== null && (!Number.isInteger(m) || m < AUTO_RETURN_MIN || m > AUTO_RETURN_MAX)) {
+    return `Avtomatik qaytarish ${AUTO_RETURN_MIN} daqiqadan ${AUTO_RETURN_MAX} daqiqagacha (24 soat) bo‘lsin`;
+  }
   return null;
 }
