@@ -89,7 +89,7 @@ async function bootstrap() {
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
       // "/start c_<token>" and "/stop" from a customer's private chat with the bot (marketing consent).
       if (await customerOptIn.tryHandle(update)) return { status: 'customer_optin' };
-      const c = telegramToInbound(update);
+      const c = telegramToInbound(update, loadEnv().TELEGRAM_DEV_PLAIN_CONNECTION);
       if (c.kind === 'customer') return ingest.ingest(c.message, update);
       // Debug-log the raw update: whether the owner's own messages reach the bot at all
       // still has to be confirmed against real Telegram (see README).

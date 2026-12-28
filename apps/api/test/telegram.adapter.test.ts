@@ -61,3 +61,22 @@ describe('telegramToInbound', () => {
     expect(telegramToInbound(u)).toEqual({ kind: 'ignore', reason: 'not_business' });
   });
 });
+
+describe('telegramToInbound dev plain chat mode', () => {
+  const plain = {
+    update_id: 2,
+    message: { message_id: 11, from: { id: 555, first_name: 'Ali' }, chat: { id: 555, type: 'private' }, date: 1_700_000_000, text: 'Salom' },
+  };
+  it('ignores plain messages when the flag is off', () => {
+    expect(telegramToInbound(plain).kind).toBe('ignore');
+  });
+  it('treats a private bot chat as a customer chat when the flag is set', () => {
+    const c = telegramToInbound(plain, 'demo-conn-1');
+    expect(c.kind).toBe('customer');
+    expect((c as { message: { connectionId: string } }).message.connectionId).toBe('demo-conn-1');
+  });
+  it('ignores groups and bots even with the flag', () => {
+    expect(telegramToInbound({ ...plain, message: { ...plain.message, chat: { id: -9, type: 'group' } } }, 'x').kind).toBe('ignore');
+    expect(telegramToInbound({ ...plain, message: { ...plain.message, from: { id: 555, is_bot: true } } }, 'x').kind).toBe('ignore');
+  });
+});

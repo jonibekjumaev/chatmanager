@@ -124,6 +124,9 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 5. Egasiga bildirishnoma: dashboard'da notify settings'dan Telegram link ol, bosib bot'da Start bos. Yangi lead va handoff xabarlari shu chatga keladi.
 6. Haqiqiy mijoz chati (Premium kerak): Telegram → Settings → Business → Chatbots → botingni tanla. Bot `business_connection_id` oladi: uni olish uchun webhook'ni ulashdan **oldin** `curl "https://api.telegram.org/bot<TOKEN>/getUpdates"` (allowed_updates bilan `business_connection`) ichidan `id` ni ol, so'ng yangi do'kon: `provision -- --slug real --name ... --login ... --password ... --telegram-connection <id>`. Bu qism hali haqiqiy Telegram bilan sinalmagan, ishlamasa log'ni menga yubor.
 
+### 10.1. Premium'siz sinash (faqat dev)
+`apps/api/.env` ga qo'sh: `TELEGRAM_DEV_PLAIN_CONNECTION=demo-conn-1` (api va worker'ni qayta ishga tushir). Shunda botga yozilgan oddiy private xabarlar `demo` do'konning mijoz xabari bo'ladi, AI javobi oddiy bot xabari bo'lib qaytadi. `setWebhook` da `allowed_updates=["message"]` bo'lsin. Production'da hech qachon yoqma.
+
 ## To'xtatish / tozalash
 ```bash
 # har tab'da Ctrl+C, keyin:

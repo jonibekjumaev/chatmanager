@@ -9,6 +9,12 @@ const EnvSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   /** Without the leading @. Used for the "connect your Telegram" link sent to the owner. */
   TELEGRAM_BOT_USERNAME: z.string().optional(),
+  /**
+   * DEV ONLY, off when unset. A connection id (e.g. demo-conn-1): plain private chats with the bot
+   * (no Telegram Premium/Business needed) are then handled as customer chats of the shop with that
+   * connection id, and replies go out as ordinary bot messages. Never set this in production.
+   */
+  TELEGRAM_DEV_PLAIN_CONNECTION: z.string().min(1).optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   /** Access token lifetime. Short on purpose: the refresh token keeps people logged in. */
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),

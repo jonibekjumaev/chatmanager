@@ -14,7 +14,7 @@ import { OutboundService } from './outbound.service';
       useFactory: (tokens: InstagramTokenStore): ChannelSenders => {
         const env = loadEnv();
         const senders: ChannelSenders = {};
-        if (env.TELEGRAM_BOT_TOKEN) senders.telegram = new TelegramSender(env.TELEGRAM_BOT_TOKEN);
+        if (env.TELEGRAM_BOT_TOKEN) senders.telegram = new TelegramSender(env.TELEGRAM_BOT_TOKEN, fetch, env.TELEGRAM_DEV_PLAIN_CONNECTION);
         // Instagram needs the key that decrypts the stored account tokens.
         if (env.SECRETS_KEY) senders.instagram = new InstagramSender(env.INSTAGRAM_GRAPH_BASE, (t, a) => tokens.get(t, a));
         return senders;

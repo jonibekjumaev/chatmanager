@@ -3,6 +3,7 @@ import { InboundMessage, InboundMessageSchema } from '@chatmanager/shared';
 /** Subset of Telegram's Update that we use. Unknown fields are ignored. */
 interface TgUser {
   id: number;
+  is_bot?: boolean;
   first_name?: string;
   last_name?: string;
   username?: string;
@@ -24,6 +25,8 @@ interface TgBusinessMessage {
 export interface TelegramUpdate {
   update_id: number;
   business_message?: TgBusinessMessage;
+  /** Plain bot chat. Only used by the dev-only TELEGRAM_DEV_PLAIN_CONNECTION mode. */
+  message?: Omit<TgBusinessMessage, 'business_connection_id'> & { chat: { id: number; type?: string } };
 }
 
 export type TelegramClassified =
@@ -40,7 +43,17 @@ export type TelegramClassified =
  * the business account sent it: with sender_business_bot it was our bot (already
  * saved when we sent it), without it the owner typed it on their phone.
  */
-export function telegramToInbound(update: TelegramUpdate): TelegramClassified {
+export function telegramToInbound(update: TelegramUpdate, devPlainConnectionId?: string): TelegramClassified {
+  // Dev only: a private chat with the bot counts as a customer chat of the shop with this connection id.
+  if (devPlainConnectionId && update.message && !update.business_message) {
+    const p = update.message;
+    if (p.from && !p.from.is_bot && p.from.id === p.chat.id && (p.chat.type ?? 'private') === 'private') {
+      return telegramToInbound(
+        { update_id: update.update_id, business_message: { ...p, business_connection_id: devPlainConnectionId } },
+      );
+    }
+    return { kind: 'ignore', reason: 'not_business' };
+  }
   const m = update.business_message;
   if (!m || !m.business_connection_id || !m.from) return { kind: 'ignore', reason: 'not_business' };
 

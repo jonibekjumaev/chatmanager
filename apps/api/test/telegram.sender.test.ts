@@ -25,3 +25,15 @@ describe('TelegramSender', () => {
     expect((err as Error).message).not.toContain('SECRET-TOKEN');
   });
 });
+
+describe('TelegramSender dev plain mode', () => {
+  it('omits business_connection_id for the dev connection', async () => {
+    let body: Record<string, unknown> = {};
+    const fake = (async (_u: string, init: RequestInit) => {
+      body = JSON.parse(init.body as string);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }));
+    }) as unknown as typeof fetch;
+    await new TelegramSender('T', fake, 'dev1').send({ ...target, connectionId: 'dev1' });
+    expect(body).toEqual({ chat_id: 555, text: 'Salom' });
+  });
+});
