@@ -5,7 +5,7 @@ import { Modal } from '@/features/ui/Modal';
 import type { Product } from '@/lib/types';
 import { errorText } from '@/store/baseApi';
 import { useCreateProductMutation, useUpdateProductMutation } from './productsApi';
-import { toForm, toInput, validate, type FormErrors, type FormState } from './productForm';
+import { toForm, toInput, validate, type FormErrors, type FormState } from './formState';
 
 export function ProductForm({ product, onClose }: { product?: Product; onClose: () => void }) {
   const [f, setF] = useState<FormState>(() => toForm(product));

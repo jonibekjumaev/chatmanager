@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitList, toForm, toInput, validate } from '@/features/products/productForm';
+import { splitList, toForm, toInput, validate } from '@/features/products/formState';
 import { emptyConfig, fromServer, isDirty, normalize, validate as validateConfig } from '@/features/agent/agentConfig';
 import type { Product } from '@/lib/types';
 
