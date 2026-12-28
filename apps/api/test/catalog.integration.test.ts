@@ -84,6 +84,22 @@ run('embeddings and semantic search', () => {
       expect(names(await s.search(A, { query: 'DISKA' }))).toEqual(['diska']);
     });
 
+    it('finds the product from the exact phrases that failed in Telegram', async () => {
+      const s = new ProductSearchService(dbs, null);
+      // "Moshinga" also loosely matches the category "moshing", but the product named in the sentence ranks first
+      expect((await s.search(A, { query: 'Moshinga diska bormi ?' }))[0].name).toBe('diska');
+      // what the model passed: a guessed category and a plural/suffixed word
+      expect(names(await s.search(A, { query: 'mashina diskalari', category: 'mashina diskalari' }))).toEqual(['diska']);
+      expect(names(await s.search(A, { query: 'diskalari' }))).toEqual(['diska']);
+      expect(names(await s.search(A, { query: 'diskani narxi qancha' }))).toEqual(['diska']);
+    });
+
+    it('tolerates typos', async () => {
+      const s = new ProductSearchService(dbs, null);
+      expect(names(await s.search(A, { query: 'diskaa' }))).toEqual(['diska']);
+      expect(names(await s.search(A, { query: 'balun' }))).toEqual(['balon']);
+    });
+
     it('lists the catalog for a general question or an empty query', async () => {
       const s = new ProductSearchService(dbs, null);
       expect(names(await s.search(A, { query: 'Nima maxsulot sotiladi?' }))).toEqual(['balon', 'diska']);
@@ -121,6 +137,16 @@ run('embeddings and semantic search', () => {
       await owner.query(`update products set description = 'asal', content_hash = md5('new') where id = $1`, [b]);
       expect(await svc.embedStale(A)).toEqual({ embedded: 1 });
       expect(Embedder.calls[0].texts[0]).toContain('asal');
+    });
+
+    it('backfill: lists only shops that still have products without a current vector', async () => {
+      await add(A, 'Praga tort'); await add(B, 'Medovik');
+      const svc = new EmbeddingService(dbs, Embedder);
+      expect((await svc.tenantsNeedingEmbeddings()).sort()).toEqual([A, B].sort());
+      await svc.embedStale(A);
+      expect(await svc.tenantsNeedingEmbeddings()).toEqual([B]);
+      expect(await new EmbeddingService(dbs, new FakeEmbedder('fake-2')).tenantsNeedingEmbeddings().then((x) => x.length)).toBe(2);
+      expect(await new EmbeddingService(dbs, null).tenantsNeedingEmbeddings()).toEqual([]);
     });
 
     it('re-embeds everything when the model changes', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toLlmHistory } from '../src/agent/history';
 import { buildSystemPrompt, MAX_CUSTOM_INSTRUCTIONS } from '../src/agent/prompt';
-import { keywords, productTerms, stemOf } from '../src/catalog/search.service';
+import { fuzzyScore, keywords, prefixOf, productTerms, stemOf } from '../src/catalog/search.service';
 import { normalizeUzPhone } from '../src/leads/phone';
 
 describe('normalizeUzPhone', () => {
@@ -131,5 +131,21 @@ describe('productTerms', () => {
     expect(stemOf('balon')).toBeNull();
     expect(stemOf('balonlar')).toBe('balon');
     expect(stemOf('moshinamga')).toBe('moshina');
+  });
+});
+
+describe('looser matching helpers', () => {
+  it('prefixOf takes the first 4 letters of longer words', () => {
+    expect(prefixOf('diskalari')).toBe('disk');
+    expect(prefixOf('diska')).toBe('disk');
+    expect(prefixOf('bal')).toBeNull();
+  });
+  it('productTerms for the failing Telegram phrase', () => {
+    expect(productTerms('Moshinga diska bormi ?')).toEqual(['moshinga', 'diska']);
+  });
+  it('fuzzyScore tolerates typos and rejects unrelated words', () => {
+    const p = { name: 'diska', category: 'moshing', tags: null };
+    expect(fuzzyScore(['diskaa'], p)).toBeGreaterThanOrEqual(0.45);
+    expect(fuzzyScore(['iphone'], p)).toBeLessThan(0.45);
   });
 });

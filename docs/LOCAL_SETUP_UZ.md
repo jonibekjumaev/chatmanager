@@ -109,6 +109,15 @@ Har xabarda `update_id` va `message_id` ni yangila. Javob Telegram'ga bot token 
 
 Worker logida `ai ... failed: Gemini API 4xx` chiqsa: 400/403 = key noto'g'ri, 404 = model nomi noto'g'ri, 429 = limit tugadi (biroz kut).
 
+## 9b. Gemini embeddings (ixtiyoriy, bepul): ma'no bo'yicha qidiruv
+Oddiy so'z qidiruvi (diska, balon, xato yozilgan so'zlar ham) embeddings'siz ishlaydi. Embeddings qo'shsang "desert" deb so'raganda "tort" ham topiladi. Default o'chiq. Yoqish uchun `apps/api/.env` ga (GEMINI_API_KEY allaqachon bor):
+```
+EMBEDDINGS_ENABLED=true
+EMBEDDINGS_PROVIDER=gemini
+```
+`EMBEDDING_MODEL` ni bo'sh qoldir yoki o'chir (default `gemini-embedding-001`, 1024 o'lchamli vektor). Keyin `pnpm --filter @chatmanager/api db:migrate` (yangi migratsiya 0012) va API + worker'ni qayta ishga tushir. Worker start bo'lganda bazadagi **hamma eski mahsulotlarni o'zi embed qiladi** (logda `embedding backfill queued for 1 shop(s)`). Yangi/o'zgargan mahsulotlar keyin avtomatik embed bo'ladi. Provayderni almashtirsang (voyage <-> gemini) hammasi qayta embed qilinadi.
+Voyage kerak bo'lsa: `EMBEDDINGS_PROVIDER=voyage` + `VOYAGE_API_KEY=...`.
+
 ## 10. Haqiqiy Telegram bot ulash (ixtiyoriy)
 Bu kod mijozlar bilan **Telegram Business** orqali ishlaydi (do'kon egasida Telegram Premium bo'lishi kerak). Oddiy bot chati mijoz uchun emas. Bot token bilan nima qilish mumkin:
 1. Telegram'da @BotFather → `/newbot` → token va username ol.

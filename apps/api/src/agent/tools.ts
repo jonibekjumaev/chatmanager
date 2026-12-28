@@ -39,7 +39,7 @@ export const TOOL_DEFINITIONS: LlmTool[] = [
   {
     name: 'search_products',
     description:
-      "Search this shop's product catalog. Use it for any question about what the shop sells, prices, availability, sizes or ingredients. For a general question such as \"what do you sell?\" call it with an empty query to list the catalog. Do not fill category or max_price unless the customer asked for them. Returns at most 5 products. 'allergens: null' means unknown, NOT free of allergens.",
+      "Search this shop's product catalog. Use it for any question about what the shop sells, prices, availability, sizes or ingredients. For a general question such as \"what do you sell?\" call it with an empty query to list the catalog. Put ONLY the bare product word in query, in the customer's own word and singular if you can (\"diska\", \"balon\"), without question words like \"bormi\" and without guessing a category: do not fill category or max_price unless the customer asked for them. If it finds nothing, retry once with just the bare product word before telling the customer the shop does not have it. Returns at most 5 products. 'allergens: null' means unknown, NOT free of allergens.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -178,6 +178,19 @@ export class ToolExecutor {
       category: a.category,
       excludeAllergens: a.exclude_allergens,
     }, MAX_RESULTS);
+    if (rows.length === 0 && a.query.trim()) {
+      // Nothing matched: show what the shop does sell, so the model can see a near miss
+      // (wrong word, typo) instead of wrongly telling the customer the shop has no such thing.
+      const all = await this.search.search(this.ctx.tenantId, { query: '' }, MAX_RESULTS);
+      if (all.length > 0) {
+        return ok({
+          count: 0,
+          products: [],
+          note: `No product matches "${a.query}". The shop's catalog (maybe the customer meant one of these; if none fits, say the shop does not have it, do not claim it does):`,
+          catalog_sample: all.map((p) => productView(p, false)),
+        });
+      }
+    }
     return ok({ count: rows.length, products: rows.map((p) => productView(p, false)) });
   }
 

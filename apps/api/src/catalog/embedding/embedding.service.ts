@@ -18,6 +18,16 @@ export class EmbeddingService {
   ) {}
 
   /**
+   * Worker start-up backfill: shops whose products lack a vector from the current model
+   * (embeddings just switched on, or provider/model changed). Returns shop ids to enqueue.
+   */
+  async tenantsNeedingEmbeddings(): Promise<string[]> {
+    if (!this.client) return [];
+    const res = await this.dbs.db.execute<{ tenant_id: string }>(sql`select * from list_tenants_needing_embeddings(${this.client.model})`);
+    return res.rows.map((r) => r.tenant_id);
+  }
+
+  /**
    * Embed every product of a shop whose text changed (or was never embedded, or was
    * embedded by another model). Idempotent and safe to run twice at once: a vector is only
    * written if the product still has the text it was computed from.

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { DynamicModule, Logger, Module } from '@nestjs/common';
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { DbModule } from './db/db.module';
 import { EventsModule } from './events/events.module';
@@ -132,6 +132,16 @@ async function bootstrap() {
     embedWorker = new Worker<EmbedJob>(EMBED_QUEUE, (job) => embeddings.embedStale(job.data.tenantId), { connection, concurrency: 1 });
     embedWorker.on('failed', (job, err) => log.error(`embed ${job?.id} failed: ${err.message}`));
     log.log('embedding worker started');
+    // Backfill: products added before embeddings were turned on (or by another model) get their vectors now.
+    const embedQueue = new Queue<EmbedJob>(EMBED_QUEUE, { connection });
+    embeddings
+      .tenantsNeedingEmbeddings()
+      .then(async (ids) => {
+        for (const tenantId of ids) await embedQueue.add('embed', { tenantId }, { removeOnComplete: true, removeOnFail: 100 });
+        if (ids.length) log.log(`embedding backfill queued for ${ids.length} shop(s)`);
+      })
+      .catch((e) => log.error(`embedding backfill failed: ${e.message}`))
+      .finally(() => embedQueue.close());
   }
 
   let sttWorker: Worker<SttJob> | undefined;

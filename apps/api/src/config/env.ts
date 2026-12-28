@@ -38,9 +38,11 @@ const EnvSchema = z.object({
   AI_MAX_STEPS: z.coerce.number().int().min(1).max(10).default(6),
   /** Semantic product search. Needs an embeddings provider key; without it search is keyword-only. */
   EMBEDDINGS_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** voyage (needs VOYAGE_API_KEY) or gemini (reuses GEMINI_API_KEY, free tier). */
+  EMBEDDINGS_PROVIDER: z.enum(['voyage', 'gemini']).default('voyage'),
   VOYAGE_API_KEY: z.string().optional(),
-  /** Must produce EMBEDDING_DIMENSIONS (1024) numbers; changing the model re-embeds the catalog. */
-  EMBEDDING_MODEL: z.string().default('voyage-3.5'),
+  /** Must produce EMBEDDING_DIMENSIONS (1024) numbers; changing the model re-embeds the catalog. Empty = provider default (voyage-3.5 / gemini-embedding-001). */
+  EMBEDDING_MODEL: z.string().optional(),
   /**
    * Voice messages -> text. Any OpenAI-compatible /audio/transcriptions endpoint works (OpenAI,
    * Groq, a self-hosted faster-whisper server). Off by default; voice then shows as "voice message".
