@@ -18,7 +18,12 @@ export function fromServer(c: AgentConfig | null | undefined): AgentConfigInput 
   if (!c) return emptyConfig();
   const { version: _v, ...rest } = c;
   void _v;
-  return rest;
+  return {
+    ...rest,
+    languages: rest.languages ?? emptyConfig().languages,
+    rules: rest.rules ?? [],
+    handoffConditions: rest.handoffConditions ?? [],
+  };
 }
 
 /** Trim and drop empty list lines, the way the server will, so "dirty" means a real change. */
@@ -27,9 +32,9 @@ export function normalize(c: AgentConfigInput): AgentConfigInput {
   return {
     businessName: c.businessName.trim(),
     tone: t(c.tone),
-    languages: [...c.languages].sort() as AgentConfigInput['languages'],
-    rules: c.rules.map((r) => r.trim()).filter(Boolean),
-    handoffConditions: c.handoffConditions.map((r) => r.trim()).filter(Boolean),
+    languages: [...(c.languages ?? [])].sort() as AgentConfigInput['languages'],
+    rules: (c.rules ?? []).map((r) => r.trim()).filter(Boolean),
+    handoffConditions: (c.handoffConditions ?? []).map((r) => r.trim()).filter(Boolean),
     workingHours: t(c.workingHours),
     customInstructions: t(c.customInstructions),
     autoReturnMinutes: c.autoReturnMinutes ?? null,

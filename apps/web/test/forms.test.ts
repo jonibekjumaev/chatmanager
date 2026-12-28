@@ -49,6 +49,11 @@ describe('agent config', () => {
   it('maps the server config to the form without the version', () => {
     expect(fromServer(saved)).not.toHaveProperty('version');
     expect(fromServer(null)).toEqual(emptyConfig());
+    // a provisioned row has null jsonb columns
+    const bare = fromServer({ ...saved, rules: null, handoffConditions: null } as never);
+    expect(bare.rules).toEqual([]);
+    expect(bare.handoffConditions).toEqual([]);
+    expect(() => normalize({ ...emptyConfig(), rules: null, handoffConditions: null } as never)).not.toThrow();
   });
 
   it('whitespace-only edits are not "dirty"', () => {
