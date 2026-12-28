@@ -39,16 +39,16 @@ export const TOOL_DEFINITIONS: LlmTool[] = [
   {
     name: 'search_products',
     description:
-      "Search this shop's product catalog. Use it for any question about what the shop sells, prices, availability, sizes or ingredients. Returns at most 5 products. 'allergens: null' means unknown, NOT free of allergens.",
+      "Search this shop's product catalog. Use it for any question about what the shop sells, prices, availability, sizes or ingredients. For a general question such as \"what do you sell?\" call it with an empty query to list the catalog. Do not fill category or max_price unless the customer asked for them. Returns at most 5 products. 'allergens: null' means unknown, NOT free of allergens.",
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'What the customer is looking for, e.g. "praga tort" or "red dress". Short keywords work best.' },
+        query: { type: 'string', description: 'What the customer is looking for, e.g. "praga tort" or "red dress". Short keywords work best. Empty string = list the catalog.' },
         max_price: { type: 'number', description: 'Only products up to this price.' },
         category: { type: 'string', description: 'Only this category.' },
         exclude_allergens: { type: 'array', items: { type: 'string' }, description: 'Leave out products that contain any of these allergens.' },
       },
-      required: ['query'],
+      required: [],
     },
   },
   {
@@ -98,7 +98,7 @@ export const TOOL_DEFINITIONS: LlmTool[] = [
 ];
 
 const SearchInput = z.object({
-  query: z.string().max(200),
+  query: z.string().max(200).default(''),
   max_price: z.number().nonnegative().optional(),
   category: z.string().max(100).optional(),
   exclude_allergens: z.array(z.string().max(50)).max(10).optional(),

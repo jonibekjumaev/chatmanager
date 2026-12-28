@@ -70,6 +70,37 @@ run('embeddings and semantic search', () => {
     Embedder = new FakeEmbedder();
   });
 
+  describe('keyword search without embeddings (Uzbek questions)', () => {
+    const names = (rows: { name: string }[]) => rows.map((r) => r.name).sort();
+    beforeEach(async () => {
+      await add(A, 'balon', { price: 100000, category: 'moshing' });
+      await add(A, 'diska', { price: 200000, category: 'moshing' });
+    });
+
+    it('finds a product inside a whole sentence and by Uzbek suffix', async () => {
+      const s = new ProductSearchService(dbs, null);
+      expect(names(await s.search(A, { query: 'Moshinamga balon kerak' }))).toEqual(['balon']);
+      expect(names(await s.search(A, { query: 'Balonlar bormi?' }))).toEqual(['balon']);
+      expect(names(await s.search(A, { query: 'DISKA' }))).toEqual(['diska']);
+    });
+
+    it('lists the catalog for a general question or an empty query', async () => {
+      const s = new ProductSearchService(dbs, null);
+      expect(names(await s.search(A, { query: 'Nima maxsulot sotiladi?' }))).toEqual(['balon', 'diska']);
+      expect(names(await s.search(A, { query: '' }))).toEqual(['balon', 'diska']);
+    });
+
+    it('a wrong guessed category does not hide matching products', async () => {
+      const s = new ProductSearchService(dbs, null);
+      expect(names(await s.search(A, { query: 'balon', category: 'balonlar' }))).toEqual(['balon']);
+      expect(names(await s.search(A, { query: '', category: 'mosh' }))).toEqual(['balon', 'diska']);
+    });
+
+    it('still returns nothing for a product the shop does not sell', async () => {
+      expect(await new ProductSearchService(dbs, null).search(A, { query: 'iphone' })).toEqual([]);
+    });
+  });
+
   describe('EmbeddingService', () => {
     it('embeds new products once, then does nothing', async () => {
       await add(A, 'Praga tort'); await add(A, 'Olma sharbat');

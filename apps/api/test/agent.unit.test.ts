@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toLlmHistory } from '../src/agent/history';
 import { buildSystemPrompt, MAX_CUSTOM_INSTRUCTIONS } from '../src/agent/prompt';
-import { keywords } from '../src/catalog/search.service';
+import { keywords, productTerms, stemOf } from '../src/catalog/search.service';
 import { normalizeUzPhone } from '../src/leads/phone';
 
 describe('normalizeUzPhone', () => {
@@ -118,5 +118,18 @@ describe('keywords', () => {
     expect(keywords('Praga tort, 2 kg!')).toEqual(['praga', 'tort', 'kg']);
     expect(keywords('Шоколадный торт')).toEqual(['шоколадный', 'торт']);
     expect(keywords('% _')).toEqual([]);
+  });
+});
+
+describe('productTerms', () => {
+  it('drops question words so a general question becomes a catalog listing', () => {
+    expect(productTerms('Nima maxsulot sotiladi?')).toEqual([]);
+    expect(productTerms('Moshinamga balon kerak')).toEqual(['moshinamga', 'balon']);
+    expect(productTerms('What do you sell?')).toEqual([]);
+  });
+  it('stems long words only', () => {
+    expect(stemOf('balon')).toBeNull();
+    expect(stemOf('balonlar')).toBe('balon');
+    expect(stemOf('moshinamga')).toBe('moshina');
   });
 });
