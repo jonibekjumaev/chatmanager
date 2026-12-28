@@ -39,10 +39,11 @@ export async function dispatchNotification(
   queue: Pick<Queue<NotifyJob>, 'add'>,
   tenantId: string,
   notificationId: string,
-  log?: { warn(msg: string): void },
+  log?: { warn(msg: string): void; log?(msg: string): void },
 ): Promise<void> {
   try {
     await queue.add('notify', { tenantId, notificationId }, { jobId: `notify-${notificationId}` });
+    log?.log?.(`queued owner notification ${notificationId}`);
   } catch (e) {
     log?.warn(`could not queue notification ${notificationId}; the sweeper will retry: ${(e as Error).message}`);
   }

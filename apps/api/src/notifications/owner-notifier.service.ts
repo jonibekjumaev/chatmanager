@@ -50,7 +50,10 @@ export class OwnerNotifier {
           .from(ownerNotifications)
           .where(eq(ownerNotifications.id, job.notificationId))
           .for('update', { skipLocked: true });
-        if (!n || n.status !== 'pending') return 'skipped' as const;
+        if (!n || n.status !== 'pending') {
+          this.log.log(`notification ${job.notificationId} skipped (${n ? `status ${n.status}` : 'missing or locked'})`);
+          return 'skipped' as const;
+        }
 
         const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, job.tenantId));
         if (!tenant) throw new SubjectMissing('tenant not found');
@@ -74,6 +77,7 @@ export class OwnerNotifier {
             updatedAt: new Date(),
           })
           .where(eq(ownerNotifications.id, n.id));
+        this.log.log(`owner notified: ${n.kind} ${n.refId} via ${channel} (tenant ${job.tenantId})`);
         return 'sent' as const;
       });
     } catch (e) {
