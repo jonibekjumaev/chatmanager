@@ -48,7 +48,8 @@ Important: open `apps/api/.env` and **delete (or put `#` before) these empty lin
 | `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `REDIS_URL` | required | defaults match docker-compose |
 | `JWT_SECRET` (32+ chars), `TELEGRAM_WEBHOOK_SECRET` (8+ chars) | required | example values are fine locally |
 | `PORT`, `DASHBOARD_ORIGIN` | required | 3000 and `http://localhost:3001` |
-| `AI_ENABLED=false` | keep | `true` needs `ANTHROPIC_API_KEY` |
+| `AI_ENABLED=false` | keep | `true` turns the AI on; needs `ANTHROPIC_API_KEY`, or `LLM_PROVIDER=gemini` + `GEMINI_API_KEY` (free, see `LOCAL_SETUP_UZ.md`) |
+| `LLM_PROVIDER`, `GEMINI_API_KEY`, `LLM_MODEL` | optional | `anthropic` (default) or `gemini`; empty `LLM_MODEL` = provider default (`gemini-2.5-flash`) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | optional | without them nothing is sent to Telegram (owner notices and replies fail, visible in the dashboard) |
 | `EMBEDDINGS_ENABLED`, `VOYAGE_API_KEY` | optional | off = keyword search only |
 | `STT_*`, `INSTAGRAM_*`, `SECRETS_KEY` | optional | leave off |

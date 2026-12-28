@@ -107,3 +107,6 @@ Every tenant table has a row-level security policy on `app_tenant_id()`. The API
 
 ## Why Drizzle
 Row-level security needs `set_config('app.tenant_id', ..., true)` (SET LOCAL) in every transaction. Drizzle exposes the transaction and raw SQL directly, so `DbService.withTenant()` is a few lines and nothing hides the query.
+
+## LLM provider
+`LLM_PROVIDER=anthropic` (default) or `gemini` (`GEMINI_API_KEY`, free Google AI Studio key; REST `generateContent`, tool calling supported). `LLM_MODEL` empty = provider default. Not yet run against the live Gemini API (tested with a fake fetch). Setup in Uzbek: `docs/LOCAL_SETUP_UZ.md`.

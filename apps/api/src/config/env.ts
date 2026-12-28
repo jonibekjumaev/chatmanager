@@ -19,8 +19,12 @@ const EnvSchema = z.object({
   AI_MONTHLY_TOKEN_LIMIT: z.coerce.number().int().min(0).default(3_000_000),
   /** AI replies are off until explicitly enabled (needs Anthropic credentials). */
   AI_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Which LLM backend the agent uses. Anthropic stays the default. */
+  LLM_PROVIDER: z.enum(['anthropic', 'gemini']).default('anthropic'),
+  /** Google AI Studio key (free tier works). Only read when LLM_PROVIDER=gemini. */
+  GEMINI_API_KEY: z.string().optional(),
   /** Architecture doc: cheapest model that passes quality tests. Swap here, not in code. */
-  LLM_MODEL: z.string().default('claude-haiku-5-5'),
+  LLM_MODEL: z.string().optional(),
   LLM_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   /** Wait this long after a customer message so a burst of messages gets one reply. */
   AI_DEBOUNCE_MS: z.coerce.number().int().min(0).default(2500),
