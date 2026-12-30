@@ -38,6 +38,7 @@ run('Telegram Business connection and setup checklist', () => {
       JWT_SECRET: 'j'.repeat(48),
       DASHBOARD_ORIGIN: 'http://localhost:3001',
       TELEGRAM_BOT_TOKEN: '123:abc',
+      TELEGRAM_BOT_USERNAME: 'testbot',
       THROTTLE_DISABLED: 'true',
     });
     const { AppModule } = await import('../src/app.module');
@@ -148,6 +149,7 @@ run('Telegram Business connection and setup checklist', () => {
     it('derives each step from the data and follows later changes', async () => {
       const t = await token('owner', 'shop-a');
       const get = async () => (await api().get('/onboarding').set(bearer(t))).body;
+      expect((await get()).botUsername).toBe('testbot');
       expect((await get()).steps).toEqual([
         { key: 'owner_telegram', done: true },
         { key: 'business', done: false },

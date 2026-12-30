@@ -5,11 +5,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { logout } from '@/features/auth/authSlice';
 import { Toasts } from '@/features/ui/Toasts';
+import { useGetOnboardingQuery, useSetDismissedMutation } from '@/features/onboarding/onboardingApi';
 import { useRealtime } from '@/features/inbox/useRealtime';
 import { Avatar, Icon, LogoMark } from '@/features/ui/Icons';
 import { useAppDispatch, useAppSelector } from '@/store';
 
 const NAV: { href: string; label: string; icon: string; soon?: boolean; ownerOnly?: boolean }[] = [
+  { href: '/setup', label: 'Sozlash', icon: 'spark', ownerOnly: true },
   { href: '/inbox', label: 'Suhbatlar', icon: 'inbox' },
   { href: '/leads', label: 'Buyurtmalar', icon: 'leads' },
   { href: '/customers', label: 'Mijozlar', icon: 'customers' },
@@ -28,6 +30,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const { hydrated, token, user } = useAppSelector((s) => s.auth);
   const connection = useAppSelector((s) => s.inbox.connection);
   useRealtime();
+  const isOwnerRole = user?.role === 'owner';
+  // skip: operators may not call /onboarding (403), and nobody without a session should
+  const onboarding = useGetOnboardingQuery(undefined, { skip: !token || !isOwnerRole });
+  const [dismiss] = useSetDismissedMutation();
 
   useEffect(() => {
     if (hydrated && !token) router.replace('/login');
@@ -80,6 +86,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {connection === 'offline' && (
           <div role="status" className="banner">
             Aloqa uzildi. Qayta ulanmoqda… Yangi xabarlar ulangandan keyin yuklanadi.
+          </div>
+        )}
+        {isOwner && onboarding.data && !onboarding.data.dismissed && !onboarding.data.complete && !path.startsWith('/setup') && (
+          <div role="status" className="banner setup-banner">
+            <span>Sozlash tugamagan: {onboarding.data.steps.filter((s) => s.done).length} / {onboarding.data.steps.length} qadam bajarildi.</span>
+            <Link href="/setup">Sozlashni davom ettirish</Link>
+            <button className="link" onClick={() => dismiss(true)}>
+              Keyinroq
+            </button>
           </div>
         )}
         {blocked ? (

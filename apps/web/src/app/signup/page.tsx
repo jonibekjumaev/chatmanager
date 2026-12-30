@@ -21,9 +21,10 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // A new shop goes straight into the setup checklist; someone who is merely logged in goes to the inbox.
   useEffect(() => {
-    if (hydrated && token) router.replace('/inbox');
-  }, [hydrated, token, router]);
+    if (hydrated && token) router.replace(busy ? '/setup' : '/inbox');
+  }, [hydrated, token, busy, router]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

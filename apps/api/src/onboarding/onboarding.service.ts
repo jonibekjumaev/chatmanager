@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
+import { loadEnv } from '../config/env';
 import { DbService } from '../db/db.service';
 import { agentConfigs, channelConnections, products, tenants } from '../db/schema';
 
@@ -32,7 +33,13 @@ export class OnboardingService {
         // The shop starts on version 1; any save of the AI settings makes it 2.
         { key: 'agent', done: (cfg?.version ?? 1) > 1 },
       ];
-      return { dismissed: t?.dismissed != null, complete: steps.every((s) => s.done), steps };
+      return {
+        dismissed: t?.dismissed != null,
+        complete: steps.every((s) => s.done),
+        // Shown in the Business instructions ("find @bot in Chatbots").
+        botUsername: loadEnv().TELEGRAM_BOT_USERNAME ?? null,
+        steps,
+      };
     });
   }
 

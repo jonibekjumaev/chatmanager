@@ -21,6 +21,7 @@ pnpm --filter @chatmanager/api dev:worker   # queue worker (separate process)
 
 ## Dashboard (`apps/web`, Next.js + Redux Toolkit)
 `pnpm --filter @chatmanager/web dev` (port 3001). Set `NEXT_PUBLIC_API_URL` (browser-reachable API address, default `http://localhost:3000`) and make the API's `DASHBOARD_ORIGIN` equal to the dashboard's origin (CORS + Socket.IO).
+- Setup checklist `/setup` (owner): owner Telegram, Telegram Business instructions (screenshots go to `apps/web/public/setup/`, see the README there), catalog import, short AI instructions; each step is derived from data and skippable, a banner reminds until done or dismissed.
 - Done: login (phone + password; several shops -> choose one), sign-up (`/signup`), forgot password (`/forgot`), invite page (`/invite/<token>`), team page (`/team`, owner only), Inbox with live updates (Socket.IO), reply, ai/human/paused switch, read marks, older-message paging, reconnect gap-fill, mobile layout.
 - Leads: list with status filter, call link, link to the chat, status and note editing; a new lead appears live with a toast.
 - Products: search, availability toggle (staff too), create/edit/delete (owner), allergens as unknown / none / listed. Excel or CSV import in three steps (preview with row-numbered problems, column mapping, confirm); nothing changes before the last step.
