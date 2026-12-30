@@ -305,7 +305,7 @@ run('inbox API and realtime', () => {
     });
 
     it('disconnects when the token expires', async () => {
-      const short = jwt.sign({ tid: A, role: 'owner' }, { subject: 'u', expiresIn: 1 });
+      const short = jwt.sign({ tid: A, mid: 'm', role: 'owner' }, { subject: 'u', expiresIn: 1 });
       const s = sock(short);
       expect(await waitConnect(s)).toBe('connected');
       const reason = await new Promise<string>((res) => s.on('disconnect', res));
