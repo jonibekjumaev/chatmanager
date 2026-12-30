@@ -2,6 +2,8 @@
 
 AI Chat Manager for small shops: answers Telegram and Instagram customers from the shop's own products, collects leads, notifies the owner.
 
+Pilot reja (o'zbekcha): [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md)
+
 ## Layout
 - `packages/shared` – zod schemas for the common message shape (`channel.ts`, `message.ts`)
 - `apps/api` – NestJS API (Drizzle ORM + PostgreSQL)
