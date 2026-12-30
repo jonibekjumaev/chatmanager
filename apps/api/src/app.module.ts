@@ -5,6 +5,7 @@ import { AgentConfigController } from './agent-config/agent-config.controller';
 import { CatalogModule } from './catalog/catalog.module';
 import { AgentModule } from './agent/agent.module';
 import { loadEnv } from './config/env';
+import { AccountsModule } from './accounts/accounts.module';
 import { AuthModule } from './auth/auth.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { DbModule } from './db/db.module';
@@ -31,6 +32,7 @@ import { TelegramWebhookController } from './webhooks/telegram.controller';
     QueueModule,
     EventsModule,
     AuthModule,
+    AccountsModule,
     ConversationsModule,
     CatalogModule,
     LeadsModule,

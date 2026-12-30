@@ -41,6 +41,8 @@ import { SttService } from './stt/stt.service';
 import { loadEnv } from './config/env';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OwnerNotifier } from './notifications/owner-notifier.service';
+import { PhoneVerificationModule } from './accounts/phone-verification.module';
+import { PhoneVerificationService } from './accounts/phone-verification.service';
 import { OwnerLinkService } from './notifications/owner-link.service';
 
 const aiEnabled = loadEnv().AI_ENABLED;
@@ -55,6 +57,7 @@ const sttEnabled = loadEnv().STT_ENABLED;
     OutboundModule,
     NotificationsModule,
     CrmModule,
+    PhoneVerificationModule,
     CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
     ...(sttEnabled ? [SttModule] : []),
@@ -73,6 +76,7 @@ async function bootstrap() {
   const notifier = app.get(OwnerNotifier);
   const ownerLink = app.get(OwnerLinkService);
   const customerOptIn = app.get(CustomerOptInService);
+  const phoneVerification = app.get(PhoneVerificationService);
   const campaigns = app.get(CampaignsService);
   const connection = new IORedis(loadEnv().REDIS_URL, { maxRetriesPerRequest: null });
 
@@ -89,6 +93,8 @@ async function bootstrap() {
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
       // "/start c_<token>" and "/stop" from a customer's private chat with the bot (marketing consent).
       if (await customerOptIn.tryHandle(update)) return { status: 'customer_optin' };
+      // "/start v_<token>" and the shared contact: phone verification for sign-up.
+      if (await phoneVerification.tryHandle(update)) return { status: 'phone_verification' };
       const c = telegramToInbound(update, loadEnv().TELEGRAM_DEV_PLAIN_CONNECTION);
       if (c.kind === 'customer') return ingest.ingest(c.message, update);
       // Debug-log the raw update: whether the owner's own messages reach the bot at all

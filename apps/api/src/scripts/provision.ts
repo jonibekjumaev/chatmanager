@@ -3,12 +3,13 @@
  *
  *   MIGRATION_DATABASE_URL=... pnpm --filter @chatmanager/api provision -- \
  *     --slug termiz-tort --name "Termiz Tort" --login owner --password '...' \
- *     [--telegram-connection <business_connection_id>] [--owner-chat <telegram chat id>] \
+ *     [--phone +998901234567] [--telegram-connection <business_connection_id>] [--owner-chat <telegram chat id>] \
  *     [--instagram-account <instagram account id>]   (access token from env INSTAGRAM_ACCESS_TOKEN, key SECRETS_KEY)
  *
  * Runs as the table owner (RLS does not apply to it), in one transaction.
  */
 import { Pool } from 'pg';
+import { normalizePhone } from '../accounts/phone';
 import { hashPassword } from '../auth/password';
 import { encryptSecret } from '../crypto/secrets';
 
@@ -34,24 +35,17 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query('begin');
-    const t = await client.query<{ id: string }>(
-      `insert into tenants (name, slug, owner_telegram_chat_id) values ($1, $2, $3) returning id`,
-      [need('name'), slug, arg('owner-chat') ?? null],
+    // Same SQL function the website's sign-up uses: shop, owner, membership and AI settings together.
+    const phone = arg('phone') ? normalizePhone(arg('phone')!) : null;
+    if (arg('phone') && !phone) throw new Error('--phone must be a valid +998 number');
+    const t = await client.query<{ tenant_id: string }>(
+      `select * from create_shop($1, $2, $3, $4, $5, $6)`,
+      [need('name'), slug, arg('user-name') ?? need('name'), phone, await hashPassword(password), need('login')],
     );
-    const tenantId = t.rows[0].id;
-    const u = await client.query<{ id: string }>(
-      `insert into users (name, password_hash) values ($1, $2) returning id`,
-      [arg('user-name') ?? need('name'), await hashPassword(password)],
-    );
-    await client.query(
-      `insert into memberships (tenant_id, user_id, role, login) values ($1, $2, 'owner', $3)`,
-      [tenantId, u.rows[0].id, need('login')],
-    );
-    // Start with a working agent config so the AI can answer from day one.
-    await client.query(
-      `insert into agent_configs (tenant_id, business_name) values ($1, $2)`,
-      [tenantId, need('name')],
-    );
+    const tenantId = t.rows[0].tenant_id;
+    if (arg('owner-chat')) {
+      await client.query(`update tenants set owner_telegram_chat_id = $1 where id = $2`, [arg('owner-chat'), tenantId]);
+    }
     const connection = arg('telegram-connection');
     if (connection) {
       await client.query(

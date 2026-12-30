@@ -48,6 +48,19 @@ export class AuthService {
     return this.dbs.withTenant(tenantId, (tx) => this.issue(tx, tenantId, { ...user, role: found!.membership.role, membershipId: found!.membership.id }, randomUUID()));
   }
 
+  /** Start a session for someone who was just created (sign-up). */
+  async startSession(tenantId: string, membershipId: string) {
+    return this.dbs.withTenant(tenantId, async (tx) => {
+      const [m] = await tx
+        .select({ membership: memberships, user: users })
+        .from(memberships)
+        .innerJoin(users, eq(users.id, memberships.userId))
+        .where(eq(memberships.id, membershipId));
+      if (!m) throw new UnauthorizedException('Unknown membership');
+      return this.issue(tx, tenantId, { ...m.user, role: m.membership.role, membershipId: m.membership.id }, randomUUID());
+    });
+  }
+
   /** Short-lived access token + a new refresh token in the given family. */
   private async issue(tx: Db, tenantId: string, user: { id: string; name: string; role: string; membershipId: string }, familyId: string) {
     const env = loadEnv();
