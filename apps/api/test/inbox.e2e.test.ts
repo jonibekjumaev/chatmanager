@@ -244,7 +244,7 @@ run('inbox API and realtime', () => {
   });
 
   describe('agent config', () => {
-    const body = { businessName: 'Termiz Tort', rules: ['Delivery in Termiz'], handoffConditions: ['Discount request'], workingHours: '09-20', customInstructions: 'Be brief.' };
+    const body = { businessName: 'Termiz Tort', rules: ['Delivery in Termiz'], handoffConditions: ['Discount request'], workingHours: '09-20', script: 'Be brief.', forbidden: ['No discounts'] };
     const as = (token: string) => ({ Authorization: `Bearer ${token}` });
     it('is 404 until configured, then versions every change', async () => {
       expect((await api().get('/agent-config').set(as(tokenA))).status).toBe(404);
@@ -265,7 +265,8 @@ run('inbox API and realtime', () => {
     });
     it('validates input', async () => {
       const bad = [
-        { ...body, customInstructions: 'x'.repeat(2001) },
+        { ...body, script: 'x'.repeat(6001) },
+        { ...body, forbidden: Array(31).fill('x') },
         { ...body, languages: ['en'] },
         { ...body, businessName: '' },
         { ...body, rules: Array(31).fill('r') },

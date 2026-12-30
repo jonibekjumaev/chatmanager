@@ -193,7 +193,10 @@ export const agentConfigs = pgTable('agent_configs', {
   rules: jsonb('rules'),
   handoffConditions: jsonb('handoff_conditions'),
   workingHours: jsonb('working_hours'),
-  customInstructions: text('custom_instructions'),
+  /** The owner's own script: how this shop talks and what to say. Lower priority than the platform rules. */
+  script: text('script'),
+  /** Things the AI must never say or promise (list of short strings). */
+  forbidden: jsonb('forbidden').notNull().default([]),
   /** Give a chat back to the AI after this many quiet minutes in human mode. null = never. */
   autoReturnMinutes: integer('auto_return_minutes'),
   version: integer('version').notNull().default(1),

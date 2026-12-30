@@ -28,7 +28,7 @@ import { monthlyUsage } from '../agent/usage';
 import { ZodPipe } from '../common/zod.pipe';
 import { DbService } from '../db/db.service';
 import { agentConfigs } from '../db/schema';
-import { MAX_CUSTOM_INSTRUCTIONS } from '../agent/prompt';
+import { MAX_SCRIPT_LENGTH } from '../agent/prompt';
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 const ConfigBody = z.object({
@@ -38,7 +38,9 @@ const ConfigBody = z.object({
   rules: z.array(line(300)).max(30).default([]),
   handoffConditions: z.array(line(300)).max(20).default([]),
   workingHours: z.string().trim().max(300).nullish(),
-  customInstructions: z.string().trim().max(MAX_CUSTOM_INSTRUCTIONS).nullish(),
+  script: z.string().trim().max(MAX_SCRIPT_LENGTH).nullish(),
+  /** Things the AI must never say or promise. */
+  forbidden: z.array(line(300)).max(30).default([]),
   /** Give a chat back to the AI after this many quiet minutes in human mode. null = never. */
   autoReturnMinutes: z.number().int().min(5).max(1440).nullish(),
 });
@@ -119,7 +121,8 @@ export class AgentConfigController {
       rules: body.rules,
       handoffConditions: body.handoffConditions,
       workingHours: body.workingHours ?? null,
-      customInstructions: body.customInstructions ?? null,
+      script: body.script ?? null,
+      forbidden: body.forbidden,
       autoReturnMinutes: body.autoReturnMinutes ?? null,
     };
     const [c] = await this.dbs.withTenant(a.tenantId, (tx) =>
@@ -141,7 +144,8 @@ function view(c: typeof agentConfigs.$inferSelect) {
     rules: c.rules ?? [],
     handoffConditions: c.handoffConditions ?? [],
     workingHours: c.workingHours,
-    customInstructions: c.customInstructions,
+    script: c.script,
+    forbidden: c.forbidden ?? [],
     autoReturnMinutes: c.autoReturnMinutes,
     version: c.version,
   };

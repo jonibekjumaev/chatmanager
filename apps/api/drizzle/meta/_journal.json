@@ -127,6 +127,13 @@
       "when": 1798100400000,
       "tag": "0017_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798100500000,
+      "tag": "0018_shop_script",
+      "breakpoints": true
     }
   ]
 }
