@@ -1,4 +1,6 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import IORedis from 'ioredis';
+import { REDIS } from '../queue/queue.module';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { and, eq, sql } from 'drizzle-orm';
@@ -12,13 +14,72 @@ import { DUMMY_HASH, verifyPassword } from './password';
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 /** A used token presented again within this window is a double submit, not theft. */
 const REUSE_GRACE_MS = 10_000;
+const MAX_LOGIN_FAILS = 10;
+const LOGIN_FAIL_WINDOW_S = 15 * 60;
+const SELECT_TTL_S = 5 * 60;
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly dbs: DbService,
     private readonly jwt: JwtService,
+    @Inject(REDIS) private readonly redis: IORedis,
   ) {}
+
+  /**
+   * Phone + password. One shop -> a session right away. Several shops -> the person must choose,
+   * with a short-lived token that proves the password was right (and can do nothing else).
+   */
+  async loginByPhone(phone: string, password: string) {
+    const failKey = `cm:login-fail:${phone}`;
+    // Per-phone limit on top of the per-IP one: slow guessing from many addresses.
+    if (Number((await this.redis.get(failKey)) ?? 0) >= MAX_LOGIN_FAILS) {
+      throw new HttpException('Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.', 429);
+    }
+    const found = await this.dbs.db.execute<{ id: string; name: string; password_hash: string }>(
+      sql`select * from find_user_for_login(${phone})`,
+    );
+    const user = found.rows[0];
+    // Always run one hash verification, so an unknown phone costs the same time.
+    const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
+    const shops = ok && user ? await this.shopsOf(user.id) : [];
+    if (!ok || !user || shops.length === 0) {
+      const n = await this.redis.incr(failKey);
+      if (n === 1) await this.redis.expire(failKey, LOGIN_FAIL_WINDOW_S);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    await this.redis.del(failKey);
+    if (shops.length === 1) return this.startSession(shops[0].tenantId, shops[0].membershipId);
+    const selectionToken = await this.jwt.signAsync({ purpose: 'select-shop' }, { subject: user.id, expiresIn: SELECT_TTL_S });
+    return {
+      status: 'choose_shop' as const,
+      selectionToken,
+      shops: shops.map((s) => ({ membershipId: s.membershipId, name: s.tenantName, role: s.role })),
+    };
+  }
+
+  /** Second step for people in several shops. */
+  async selectShop(selectionToken: string, membershipId: string) {
+    let userId: string;
+    try {
+      const claims = await this.jwt.verifyAsync<{ sub?: string; purpose?: string }>(selectionToken);
+      if (claims.purpose !== 'select-shop' || !claims.sub) throw new Error('wrong token');
+      userId = claims.sub;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+    // Re-read the memberships now: the choice must be one of THIS person's, still active.
+    const mine = (await this.shopsOf(userId)).find((s) => s.membershipId === membershipId);
+    if (!mine) throw new UnauthorizedException('Invalid shop');
+    return this.startSession(mine.tenantId, mine.membershipId);
+  }
+
+  private async shopsOf(userId: string) {
+    const r = await this.dbs.db.execute<{ membership_id: string; tenant_id: string; tenant_name: string; role: 'owner' | 'operator' }>(
+      sql`select * from list_memberships(${userId})`,
+    );
+    return r.rows.map((x) => ({ membershipId: x.membership_id, tenantId: x.tenant_id, tenantName: x.tenant_name, role: x.role }));
+  }
 
   async login(shop: string, login: string, password: string) {
     const res = await this.dbs.db.execute<{ id: string | null }>(
@@ -74,7 +135,7 @@ export class AuthService {
       expiresAt: new Date(Date.now() + env.REFRESH_TTL_SECONDS * 1000),
     });
     const accessToken = await this.jwt.signAsync(
-      { tid: tenantId, role: user.role },
+      { tid: tenantId, mid: user.membershipId, role: user.role },
       { subject: user.id, expiresIn: env.JWT_TTL_SECONDS },
     );
     return {
@@ -146,9 +207,9 @@ export class AuthService {
   async verify(token: string): Promise<{ ctx: AuthContext; exp: number }> {
     try {
       const claims = await this.jwt.verifyAsync<JwtClaims>(token);
-      if (!claims.sub || !claims.tid) throw new Error('bad claims');
+      if (!claims.sub || !claims.tid || !claims.mid) throw new Error('bad claims');
       return {
-        ctx: { userId: claims.sub, tenantId: claims.tid, role: claims.role },
+        ctx: { userId: claims.sub, tenantId: claims.tid, membershipId: claims.mid, role: claims.role },
         exp: claims.exp,
       };
     } catch {

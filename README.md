@@ -40,6 +40,7 @@ pnpm --filter @chatmanager/api dev:worker   # queue worker (separate process)
 - Events are only hints: after every reconnect the list and the open chat are refetched, so nothing missed while offline is lost.
 
 - Sign-up (`POST /auth/signup/start` then `POST /auth/signup`): the person gets a `t.me/<bot>?start=v_...` link, shares their own Telegram contact, the bot checks it is their account and the typed +998 number, then sends a 6-digit code (Redis, hashed, 10 min, 5 tries). The code creates shop + owner + membership + AI settings in one SQL function (`create_shop`), which `pnpm provision` uses too (`--phone +998...` optional). Needs `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, the webhook with `allowed_updates` including `message`, and the worker running. Not yet run against real Telegram.
+- Login: `POST /auth/login {phone, password}`. One shop = a session at once; several shops = `{status:'choose_shop', selectionToken, shops}` and then `POST /auth/select-shop`. 10 wrong passwords per phone lock it for 15 minutes (on top of the per-IP limit). Forgot password: `POST /auth/password-reset/start` + `POST /auth/password-reset {sessionId, code, password}` (same Telegram code; ends all that person's sessions). `{shop, login, password}` still works for accounts made by `provision` without `--phone`.
 
 ## Onboarding a shop (manual for now)
 ```
