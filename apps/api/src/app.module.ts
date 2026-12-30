@@ -6,6 +6,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { AgentModule } from './agent/agent.module';
 import { loadEnv } from './config/env';
 import { AccountsModule } from './accounts/accounts.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 import { TeamModule } from './team/team.module';
 import { AuthModule } from './auth/auth.module';
 import { ConversationsModule } from './conversations/conversations.module';
@@ -35,6 +36,7 @@ import { TelegramWebhookController } from './webhooks/telegram.controller';
     AuthModule,
     AccountsModule,
     TeamModule,
+    OnboardingModule,
     ConversationsModule,
     CatalogModule,
     LeadsModule,

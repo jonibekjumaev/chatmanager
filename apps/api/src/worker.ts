@@ -41,6 +41,8 @@ import { SttService } from './stt/stt.service';
 import { loadEnv } from './config/env';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OwnerNotifier } from './notifications/owner-notifier.service';
+import { BusinessConnectionModule } from './channels/telegram/business-connection.module';
+import { BusinessConnectionService } from './channels/telegram/business-connection.service';
 import { PhoneVerificationModule } from './accounts/phone-verification.module';
 import { PhoneVerificationService } from './accounts/phone-verification.service';
 import { OwnerLinkService } from './notifications/owner-link.service';
@@ -58,6 +60,7 @@ const sttEnabled = loadEnv().STT_ENABLED;
     NotificationsModule,
     CrmModule,
     PhoneVerificationModule,
+    BusinessConnectionModule,
     CatalogSearchModule,
     // Only load the AI agent (and its Anthropic client) when it is switched on.
     ...(sttEnabled ? [SttModule] : []),
@@ -77,6 +80,7 @@ async function bootstrap() {
   const ownerLink = app.get(OwnerLinkService);
   const customerOptIn = app.get(CustomerOptInService);
   const phoneVerification = app.get(PhoneVerificationService);
+  const businessConnection = app.get(BusinessConnectionService);
   const campaigns = app.get(CampaignsService);
   const connection = new IORedis(loadEnv().REDIS_URL, { maxRetriesPerRequest: null });
 
@@ -91,6 +95,8 @@ async function bootstrap() {
       const update = job.data.update as TelegramUpdate;
       // "/start <token>" from the owner connects their chat for notifications.
       if (await ownerLink.tryHandle(update)) return { status: 'owner_link' };
+      // The owner connected (or disconnected) our bot in Telegram Business settings.
+      if (await businessConnection.tryHandle(update)) return { status: 'business_connection' };
       // "/start c_<token>" and "/stop" from a customer's private chat with the bot (marketing consent).
       if (await customerOptIn.tryHandle(update)) return { status: 'customer_optin' };
       // "/start v_<token>" and the shared contact: phone verification for sign-up.

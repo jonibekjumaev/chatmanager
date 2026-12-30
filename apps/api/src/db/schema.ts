@@ -28,6 +28,8 @@ export const tenants = pgTable('tenants', {
   status: text('status').notNull().default('active'),
   notifyChannel: text('notify_channel').notNull().default('telegram'),
   ownerTelegramChatId: text('owner_telegram_chat_id'),
+  /** The owner closed the setup checklist. */
+  onboardingDismissedAt: timestamp('onboarding_dismissed_at', { withTimezone: true }),
   /** For the optional phone-call notification (a stub for now). Stored as +998XXXXXXXXX. */
   ownerPhone: text('owner_phone'),
   /** Monthly AI token budget (input + output). null = the server default, 0 = unlimited. */
