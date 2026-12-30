@@ -92,6 +92,13 @@
       "when": 1798000000000,
       "tag": "0012_embedding_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798100000000,
+      "tag": "0013_users_memberships",
+      "breakpoints": true
     }
   ]
 }

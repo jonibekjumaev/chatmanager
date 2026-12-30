@@ -35,18 +35,39 @@ export const tenants = pgTable('tenants', {
   createdAt: createdAt(),
 });
 
+/** A person. Global: one phone number is one user, who can work in several shops (see memberships). */
 export const users = pgTable(
   'users',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: tenantId(),
-    login: text('login').notNull(),
+    /** +998XXXXXXXXX. Null only for accounts that existed before phone sign-up. */
+    phone: text('phone'),
+    phoneVerifiedAt: timestamp('phone_verified_at', { withTimezone: true }),
     name: text('name').notNull(),
-    role: text('role').notNull().default('owner'), // owner | agent
     passwordHash: text('password_hash').notNull(),
+    status: text('status').notNull().default('active'), // active | disabled
     createdAt: createdAt(),
   },
-  (t) => [unique().on(t.tenantId, t.login)],
+  (t) => [uniqueIndex('users_phone_idx').on(t.phone)],
+);
+
+/** A person's place in one shop. Removing someone sets status 'removed'; their sessions end at once. */
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('operator'), // owner | operator
+    status: text('status').notNull().default('active'), // active | removed
+    /** Temporary: shop-local login until phone login (item 1c). */
+    login: text('login'),
+    createdAt: createdAt(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+  },
+  (t) => [unique().on(t.tenantId, t.userId), unique().on(t.tenantId, t.login), index('memberships_user_idx').on(t.userId)],
 );
 
 export const channelConnections = pgTable(
@@ -369,6 +390,9 @@ export const refreshTokens = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    membershipId: uuid('membership_id')
+      .notNull()
+      .references(() => memberships.id, { onDelete: 'cascade' }),
     familyId: uuid('family_id').notNull(),
     tokenHash: text('token_hash').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -380,7 +404,7 @@ export const refreshTokens = pgTable(
 
 /** Every table that carries tenant_id; the RLS migration enables policies on these. */
 export const TENANT_SCOPED_TABLES = [
-  'users',
+  'memberships',
   'channel_connections',
   'contacts',
   'conversations',

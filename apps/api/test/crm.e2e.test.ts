@@ -1,3 +1,4 @@
+import { seedUser } from './seed';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
@@ -42,8 +43,8 @@ run('CRM API', () => {
     for (const slug of ['shop-a', 'shop-b']) {
       const t = (await q(`insert into tenants(name, slug) values ($1,$1) returning id`, [slug]))[0].id;
       ids.push(t);
-      await q(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','O',$2)`, [t, hash]);
-      await q(`insert into users(tenant_id, login, name, role, password_hash) values ($1,'agent','A','agent',$2)`, [t, hash]);
+      await seedUser(owner, t, 'owner', 'O', 'owner', hash);
+      await seedUser(owner, t, 'agent', 'A', 'operator', hash);
     }
     cust = (await q(`insert into contacts(tenant_id, channel, external_user_id, name, marketing_opt_in, bot_chat_id) values ($1,'telegram','1','Ali',true,'99') returning id`, [ids[0]]))[0].id;
     lead = (await q(`insert into leads(tenant_id, contact_id, name, phone) values ($1,$2,'Ali','+998901234567') returning id`, [ids[0], cust]))[0].id;

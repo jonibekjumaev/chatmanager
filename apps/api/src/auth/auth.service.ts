@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { and, eq, sql } from 'drizzle-orm';
 import { DbService } from '../db/db.service';
 import { Db } from '../db/db.service';
-import { refreshTokens, users } from '../db/schema';
+import { memberships, refreshTokens, users } from '../db/schema';
 import { loadEnv } from '../config/env';
 import { AuthContext, JwtClaims } from './auth.types';
 import { DUMMY_HASH, verifyPassword } from './password';
@@ -26,15 +26,17 @@ export class AuthService {
     );
     const tenantId = res.rows[0]?.id ?? null;
 
-    const user = tenantId
+    const found = tenantId
       ? await this.dbs.withTenant(tenantId, async (tx) => {
-          const [u] = await tx
-            .select()
-            .from(users)
-            .where(and(eq(users.tenantId, tenantId), eq(users.login, login)));
-          return u;
+          const [m] = await tx
+            .select({ membership: memberships, user: users })
+            .from(memberships)
+            .innerJoin(users, eq(users.id, memberships.userId))
+            .where(and(eq(memberships.tenantId, tenantId), eq(memberships.login, login), eq(memberships.status, 'active'), eq(users.status, 'active')));
+          return m;
         })
       : undefined;
+    const user = found?.user;
 
     // Always run one hash verification, so an unknown shop/login costs the same time.
     const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
@@ -43,16 +45,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    return this.dbs.withTenant(tenantId, (tx) => this.issue(tx, tenantId, user, randomUUID()));
+    return this.dbs.withTenant(tenantId, (tx) => this.issue(tx, tenantId, { ...user, role: found!.membership.role, membershipId: found!.membership.id }, randomUUID()));
   }
 
   /** Short-lived access token + a new refresh token in the given family. */
-  private async issue(tx: Db, tenantId: string, user: { id: string; name: string; role: string }, familyId: string) {
+  private async issue(tx: Db, tenantId: string, user: { id: string; name: string; role: string; membershipId: string }, familyId: string) {
     const env = loadEnv();
     const refreshToken = randomBytes(32).toString('base64url');
     await tx.insert(refreshTokens).values({
       tenantId,
       userId: user.id,
+      membershipId: user.membershipId,
       familyId,
       tokenHash: hashToken(refreshToken),
       expiresAt: new Date(Date.now() + env.REFRESH_TTL_SECONDS * 1000),
@@ -79,7 +82,7 @@ export class AuthService {
   async refresh(token: string) {
     const bad = () => new UnauthorizedException('Invalid or expired refresh token');
     const found = await this.dbs.db.execute<{
-      id: string; tenant_id: string; user_id: string; family_id: string; expires_at: Date; revoked_at: Date | null;
+      id: string; tenant_id: string; user_id: string; membership_id: string; family_id: string; expires_at: Date; revoked_at: Date | null;
     }>(sql`select * from find_refresh_token(${hashToken(token)})`);
     const row = found.rows[0];
     if (!row) throw bad();
@@ -102,8 +105,14 @@ export class AuthService {
         .where(and(eq(refreshTokens.id, row.id), sql`${refreshTokens.revokedAt} is null`))
         .returning({ id: refreshTokens.id });
       if (claimed.length === 0) throw bad();
-      const [user] = await tx.select().from(users).where(eq(users.id, row.user_id));
-      if (!user) throw bad(); // the account was removed
+      // The account must still be active, in this shop: removed people cannot renew a session.
+      const [m] = await tx
+        .select({ membership: memberships, user: users })
+        .from(memberships)
+        .innerJoin(users, eq(users.id, memberships.userId))
+        .where(and(eq(memberships.id, row.membership_id), eq(memberships.status, 'active'), eq(users.status, 'active')));
+      if (!m) throw bad();
+      const user = { ...m.user, role: m.membership.role, membershipId: m.membership.id };
       return this.issue(tx, row.tenant_id, user, row.family_id);
     });
   }

@@ -1,3 +1,4 @@
+import { seedUser } from './seed';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
@@ -44,7 +45,7 @@ run('hardening: refresh tokens, idempotency, proxy, usage', () => {
     owner = new Pool({ connectionString: ownerUrl });
     await owner.query('truncate tenants cascade');
     A = (await owner.query(`insert into tenants(name, slug) values ('shop-a','shop-a') returning id`)).rows[0].id;
-    await owner.query(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','Owner',$2)`, [A, await hashPassword(PASSWORD)]);
+    await seedUser(owner, A, 'owner', 'Owner', 'owner', await hashPassword(PASSWORD));
     const c = (await owner.query(`insert into contacts(tenant_id, channel, external_user_id, name) values ($1,'telegram','1','Ali') returning id`, [A])).rows[0].id;
     conv = (await owner.query(
       `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at, last_message_text)

@@ -39,9 +39,13 @@ async function main() {
       [need('name'), slug, arg('owner-chat') ?? null],
     );
     const tenantId = t.rows[0].id;
+    const u = await client.query<{ id: string }>(
+      `insert into users (name, password_hash) values ($1, $2) returning id`,
+      [arg('user-name') ?? need('name'), await hashPassword(password)],
+    );
     await client.query(
-      `insert into users (tenant_id, login, name, role, password_hash) values ($1, $2, $3, 'owner', $4)`,
-      [tenantId, need('login'), arg('user-name') ?? need('name'), await hashPassword(password)],
+      `insert into memberships (tenant_id, user_id, role, login) values ($1, $2, 'owner', $3)`,
+      [tenantId, u.rows[0].id, need('login')],
     );
     // Start with a working agent config so the AI can answer from day one.
     await client.query(

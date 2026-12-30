@@ -1,3 +1,4 @@
+import { seedUser } from './seed';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
@@ -19,7 +20,7 @@ run('agent playground with AI switched off', () => {
     owner = new Pool({ connectionString: ownerUrl });
     await owner.query('truncate tenants cascade');
     const t = (await owner.query(`insert into tenants(name, slug) values ('s','shop-a') returning id`)).rows[0].id;
-    await owner.query(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','Owner',$2)`, [t, await hashPassword('correct horse battery')]);
+    await seedUser(owner, t, 'owner', 'Owner', 'owner', await hashPassword('correct horse battery'));
     app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
     await app.init();
   });

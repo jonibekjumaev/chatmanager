@@ -1,3 +1,4 @@
+import { seedUser } from './seed';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Queue } from 'bullmq';
@@ -53,8 +54,8 @@ run('catalog import and products API', () => {
     for (const slug of ['shop-a', 'shop-b']) {
       const t = (await q(`insert into tenants(name, slug) values ($1,$1) returning id`, [slug]))[0].id;
       if (slug === 'shop-a') A = t;
-      await owner.query(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','Owner',$2)`, [t, hash]);
-      await owner.query(`insert into users(tenant_id, login, name, role, password_hash) values ($1,'staff','Staff','agent',$2)`, [t, hash]);
+      await seedUser(owner, t, 'owner', 'Owner', 'owner', hash);
+      await seedUser(owner, t, 'staff', 'Staff', 'operator', hash);
     }
     app = (await Test.createTestingModule({ imports: [AppModule] }).compile()).createNestApplication();
     await app.init();

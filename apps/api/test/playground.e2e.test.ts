@@ -1,3 +1,4 @@
+import { seedUser } from './seed';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import IORedis from 'ioredis';
@@ -57,8 +58,8 @@ run('agent playground', () => {
     const hash = await hashPassword(PASSWORD);
     const mk = async (slug: string) => {
       const t = (await q(`insert into tenants(name, slug) values ($1,$1) returning id`, [slug]))[0].id;
-      await q(`insert into users(tenant_id, login, name, password_hash) values ($1,'owner','Owner',$2)`, [t, hash]);
-      await q(`insert into users(tenant_id, login, name, role, password_hash) values ($1,'agent','Agent','agent',$2)`, [t, hash]);
+      await seedUser(owner, t, 'owner', 'Owner', 'owner', hash);
+      await seedUser(owner, t, 'agent', 'Agent', 'operator', hash);
       return t as string;
     };
     A = await mk('shop-a');
