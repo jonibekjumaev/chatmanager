@@ -127,15 +127,16 @@ run('CRM API', () => {
 
   describe('campaigns', () => {
     let id: string;
-    it('owner creates a draft, previews the audience and sees it in the list; staff can read only', async () => {
+    it('owner creates a draft, previews the audience and sees it in the list; staff get nothing', async () => {
       const c = await api().post('/campaigns').set(as(tOwner)).send({ name: 'Aksiya', text: 'Salom!', audience: 'all' });
       expect(c.status).toBe(201);
       id = c.body.id;
       expect(c.body).toMatchObject({ status: 'draft', audience: 'all', stats: { total: 0 } });
       expect((await api().get('/campaigns/preview?audience=all').set(as(tOwner))).body).toEqual({ audience: 'all', recipients: 1 });
-      const l = await api().get('/campaigns').set(as(tStaff));
+      const l = await api().get('/campaigns').set(as(tOwner));
       expect(l.body.items.map((x: { id: string }) => x.id)).toEqual([id]);
       expect(l.body.limits).toMatchObject({ text: 1000, startsPerDay: 3 });
+      expect((await api().get('/campaigns').set(as(tStaff))).status).toBe(403);
       expect((await api().post('/campaigns').set(as(tStaff)).send({ name: 'x', text: 'y', audience: 'all' })).status).toBe(403);
       expect((await api().get('/campaigns/preview?audience=all').set(as(tStaff))).status).toBe(403);
       expect((await api().get(`/campaigns/${id}`).set(as(tOther))).status).toBe(404);

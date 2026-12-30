@@ -9,7 +9,7 @@ import { fakeApi, renderWithStore } from './helpers';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/' }));
 
-const as = (role: 'owner' | 'agent') => (s: any) =>
+const as = (role: 'owner' | 'operator') => (s: any) =>
   s.dispatch(hydrate({ token: 'T', user: { id: 'u', name: 'A', role }, expiresAt: Date.now() + 1e6 }));
 const limits = { title: 120, content: 1500, perShop: 100 };
 const item = (o = {}) => ({ id: 'k1', title: 'Yetkazib berish', content: 'Termiz bo‘ylab 20 000 so‘m', updatedAt: '2026-12-22T00:00:00Z', ...o });
@@ -75,7 +75,7 @@ describe('knowledge page', () => {
 
   it('staff can read but see no edit buttons', async () => {
     const { api } = fakeApi({ 'GET /knowledge': () => ({ items: [item()], limits }) });
-    renderWithStore(<KnowledgePage />, api, as('agent'));
+    renderWithStore(<KnowledgePage />, api, as('operator'));
     await screen.findByText('Yetkazib berish');
     expect(screen.queryByRole('button', { name: '+ Yozuv' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tahrirlash' })).toBeNull();

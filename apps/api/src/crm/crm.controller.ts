@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { Auth, AuthGuard } from '../auth/auth.guard';
+import { Roles, RolesGuard } from '../auth/roles';
 import { AuthContext } from '../auth/auth.types';
 import { ZodPipe } from '../common/zod.pipe';
 import { AUDIENCES, CAMPAIGN_LIMITS, CampaignsService } from './campaigns.service';
@@ -108,7 +109,8 @@ const CampaignBody = z.object({
 });
 const PreviewQuery = z.object({ audience: AudienceEnum });
 
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('owner') // campaigns are not part of the operator's job
 @Controller('campaigns')
 export class CampaignsController {
   constructor(private readonly svc: CampaignsService) {}

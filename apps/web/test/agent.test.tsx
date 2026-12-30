@@ -11,7 +11,7 @@ import { makeStore } from '@/store';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/' }));
 
-const as = (role: 'owner' | 'agent') => (s: any) =>
+const as = (role: 'owner' | 'operator') => (s: any) =>
   s.dispatch(hydrate({ token: 'T', user: { id: 'u', name: 'A', role }, expiresAt: Date.now() + 1e6 }));
 
 const config = (o = {}) => ({
@@ -99,7 +99,7 @@ describe('agent settings', () => {
   });
 
   it('staff see the settings read-only', async () => {
-    renderWithStore(<AgentPage />, base().api, as('agent'));
+    renderWithStore(<AgentPage />, base().api, as('operator'));
     expect(await screen.findByDisplayValue('Termiz Tort')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Saqlash' })).toBeNull();
     expect(screen.getByText(/faqat do‘kon egasi/)).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('agent settings', () => {
 });
 
 describe('playground', () => {
-  const openTry = async (extra: Parameters<typeof fakeApi>[0] = {}, role: 'owner' | 'agent' = 'owner') => {
+  const openTry = async (extra: Parameters<typeof fakeApi>[0] = {}, role: 'owner' | 'operator' = 'owner') => {
     const f = base(extra);
     renderWithStore(<AgentPage />, f.api, as(role));
     await screen.findByDisplayValue('Termiz Tort');
@@ -186,7 +186,7 @@ describe('playground', () => {
     await userEvent.click(screen.getByRole('tab', { name: /Sinab ko‘rish/ }));
     expect(screen.getByRole('button', { name: 'Yuborish' })).toBeDisabled();
     unmount();
-    renderWithStore(<AgentPage />, base().api, as('agent'));
+    renderWithStore(<AgentPage />, base().api, as('operator'));
     await screen.findByDisplayValue('Termiz Tort');
     await userEvent.click(screen.getByRole('tab', { name: /Sinab ko‘rish/ }));
     expect(screen.getByText(/faqat do‘kon egasi ishlata oladi/)).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('playground', () => {
 });
 
 describe('notification settings', () => {
-  const openNotify = async (extra: Parameters<typeof fakeApi>[0] = {}, role: 'owner' | 'agent' = 'owner') => {
+  const openNotify = async (extra: Parameters<typeof fakeApi>[0] = {}, role: 'owner' | 'operator' = 'owner') => {
     const f = base(extra);
     renderWithStore(<AgentPage />, f.api, as(role));
     await screen.findByDisplayValue('Termiz Tort');
@@ -259,7 +259,7 @@ describe('notification settings', () => {
   });
 
   it('staff can read the settings but not change them', async () => {
-    await openNotify({}, 'agent');
+    await openNotify({}, 'operator');
     await screen.findByText(/Ulangan\./);
     expect(screen.getByLabelText('Usul')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Sinov xabarini yuborish' })).toBeNull();

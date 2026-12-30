@@ -20,22 +20,20 @@ describe('login page', () => {
       'POST /auth/login': () => ({ accessToken: 'JWT', expiresIn: 3600, user: session.user }),
     });
     renderWithStore(<LoginPage />, api, (s) => s.dispatch(hydrate(null)));
-    await userEvent.type(screen.getByLabelText('Do‘kon'), '  termiz-tort ');
-    await userEvent.type(screen.getByLabelText('Login'), 'owner');
+    await userEvent.type(screen.getByLabelText('Telefon raqam'), '  90 123 45 67 ');
     await userEvent.type(screen.getByLabelText('Parol'), 'secret-pass');
     await userEvent.click(screen.getByRole('button', { name: 'Kirish' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/inbox'));
-    expect(calls[0]!.body).toEqual({ shop: 'termiz-tort', login: 'owner', password: 'secret-pass' });
+    expect(calls[0]!.body).toEqual({ phone: '+998901234567', password: 'secret-pass' });
   });
 
   it('shows the server error and lets the user try again', async () => {
     const { api } = fakeApi({ 'POST /auth/login': () => new Error('Invalid credentials') });
     renderWithStore(<LoginPage />, api, (s) => s.dispatch(hydrate(null)));
-    await userEvent.type(screen.getByLabelText('Do‘kon'), 's');
-    await userEvent.type(screen.getByLabelText('Login'), 'o');
+    await userEvent.type(screen.getByLabelText('Telefon raqam'), '901234567');
     await userEvent.type(screen.getByLabelText('Parol'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Kirish' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Telefon yoki parol noto‘g‘ri');
     expect(screen.getByRole('button', { name: 'Kirish' })).toBeEnabled();
     expect(replace).not.toHaveBeenCalled();
   });

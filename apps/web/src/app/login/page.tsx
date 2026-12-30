@@ -1,18 +1,22 @@
 'use client';
 
 import { LogoMark } from '@/features/ui/Icons';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { login } from '@/features/auth/authSlice';
+import { login, selectShop } from '@/features/auth/authSlice';
+import { normalizePhone, PHONE_ERROR } from '@/features/auth/phone';
+import type { ShopChoice } from '@/lib/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 
 export default function LoginPage() {
   const dispatch = useAppDispatch();
   const router = useRouter();
   const { hydrated, token } = useAppSelector((s) => s.auth);
-  const [form, setForm] = useState({ shop: '', login: '', password: '' });
+  const [form, setForm] = useState({ phone: '', password: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [choice, setChoice] = useState<ShopChoice | null>(null);
 
   useEffect(() => {
     if (hydrated && token) router.replace('/inbox');
@@ -21,14 +25,56 @@ export default function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    const phone = normalizePhone(form.phone);
+    if (!phone) return setError(PHONE_ERROR);
     setBusy(true);
     setError(null);
-    const r = await dispatch(login({ shop: form.shop.trim(), login: form.login.trim(), password: form.password }));
+    const r = await dispatch(login({ phone, password: form.password }));
     if (login.rejected.match(r)) {
-      // The API says the same thing for a wrong shop, user or password on purpose.
-      setError(r.error.message ?? 'Kirib bo‘lmadi');
-      setBusy(false);
+      // The API says the same thing for a wrong phone or password on purpose.
+      setError(r.error.message === 'Invalid credentials' ? 'Telefon yoki parol noto‘g‘ri' : (r.error.message ?? 'Kirib bo‘lmadi'));
+    } else if (login.fulfilled.match(r) && 'status' in r.payload) {
+      setChoice(r.payload);
     }
+    setBusy(false);
+  }
+
+  async function choose(membershipId: string) {
+    if (!choice || busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await dispatch(selectShop({ selectionToken: choice.selectionToken, membershipId }));
+    if (selectShop.rejected.match(r)) {
+      setError('Vaqt tugadi. Qaytadan kiring.');
+      setChoice(null);
+    }
+    setBusy(false);
+  }
+
+  if (choice) {
+    return (
+      <main className="login">
+        <section className="card" aria-labelledby="choose-title">
+          <LogoMark />
+          <h1 id="choose-title">Qaysi do‘kon?</h1>
+          <p className="muted">Siz bir nechta do‘konda ishlaysiz. Birini tanlang.</p>
+          <ul className="shop-choices">
+            {choice.shops.map((s) => (
+              <li key={s.membershipId}>
+                <button disabled={busy} onClick={() => choose(s.membershipId)}>
+                  {s.name} <span className="muted small">· {s.role === 'owner' ? 'ega' : 'operator'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+        </section>
+      </main>
+    );
   }
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -40,12 +86,8 @@ export default function LoginPage() {
         <h1 id="login-title">Chat Manager</h1>
         <p className="muted">Do‘kon boshqaruv paneli</p>
         <label>
-          Do‘kon
-          <input value={form.shop} onChange={set('shop')} autoComplete="organization" required placeholder="masalan: termiz-tort" />
-        </label>
-        <label>
-          Login
-          <input value={form.login} onChange={set('login')} autoComplete="username" required />
+          Telefon raqam
+          <input value={form.phone} onChange={set('phone')} autoComplete="tel" inputMode="tel" required placeholder="+998 90 123 45 67" />
         </label>
         <label>
           Parol
@@ -59,6 +101,9 @@ export default function LoginPage() {
         <button type="submit" disabled={busy}>
           {busy ? 'Kirilmoqda…' : 'Kirish'}
         </button>
+        <p className="small">
+          <Link href="/forgot">Parolni unutdingizmi?</Link> · <Link href="/signup">Do‘kon yaratish</Link>
+        </p>
       </form>
     </main>
   );

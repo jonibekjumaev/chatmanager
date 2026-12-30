@@ -25,13 +25,15 @@ export interface Message {
   failReason?: string | null;
   /** Where a human reply came from: dashboard | channel_app (owner's phone). */
   via?: 'dashboard' | 'channel_app' | string | null;
+  /** Name of the team member who wrote a dashboard reply. */
+  sentByName?: string | null;
   createdAt: string;
 }
 
 export interface AuthUser {
   id: string;
   name: string;
-  role: 'owner' | 'agent';
+  role: 'owner' | 'operator';
 }
 
 export interface LoginResponse {
@@ -39,6 +41,45 @@ export interface LoginResponse {
   expiresIn: number;
   refreshToken: string;
   user: AuthUser;
+}
+/** A person in several shops chooses one; the token proves the password was right. */
+export interface ShopChoice {
+  status: 'choose_shop';
+  selectionToken: string;
+  shops: { membershipId: string; name: string; role: 'owner' | 'operator' }[];
+}
+/** Phone verification through the Telegram bot: open `url`, share the contact, get a 6-digit code. */
+export interface PhoneSession {
+  sessionId: string;
+  url: string;
+  expiresInSeconds: number;
+}
+export interface TeamMember {
+  id: string;
+  userId: string;
+  name: string;
+  phone: string | null;
+  role: 'owner' | 'operator';
+  status: 'active' | 'removed';
+  createdAt: string;
+}
+export interface Invitation {
+  id: string;
+  role: 'owner' | 'operator';
+  expiresAt: string;
+  createdAt: string;
+}
+export interface CreatedInvitation {
+  id: string;
+  role: 'owner' | 'operator';
+  token: string;
+  url: string;
+  expiresAt: string;
+}
+export interface InvitePreview {
+  shopName: string;
+  role: 'owner' | 'operator';
+  expiresAt: string;
 }
 
 export type LeadStatus = 'new' | 'contacted' | 'won' | 'lost';

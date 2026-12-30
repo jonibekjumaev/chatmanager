@@ -10,7 +10,7 @@ import { fakeApi, renderWithStore } from './helpers';
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: any) => <a href={href} {...r}>{children}</a> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/' }));
 
-const as = (role: 'owner' | 'agent') => (s: any) =>
+const as = (role: 'owner' | 'operator') => (s: any) =>
   s.dispatch(hydrate({ token: 'T', user: { id: 'u', name: 'A', role }, expiresAt: Date.now() + 1e6 }));
 
 const lead = (o: Partial<Lead> & { id: string }): Lead => ({
@@ -55,7 +55,7 @@ describe('leads page', () => {
       'GET /leads': () => ({ items: [lead({ id: '1' })], nextCursor: null }),
       'PATCH /leads/1': () => lead({ id: '1' }),
     });
-    renderWithStore(<LeadsPage />, api, as('agent'));
+    renderWithStore(<LeadsPage />, api, as('operator'));
     await screen.findByText('Ali');
     expect(screen.queryByRole('button', { name: 'Saqlash' })).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText('Holat'), 'contacted');
@@ -102,7 +102,7 @@ describe('products page', () => {
 
   it('staff can only toggle availability; the owner also edits and deletes', async () => {
     const { api, calls } = fakeApi({ ...list([product({ id: '1' })]), 'PATCH /products/1': () => product({ id: '1', isAvailable: false }) });
-    const { unmount } = renderWithStore(<ProductsPage />, api, as('agent'));
+    const { unmount } = renderWithStore(<ProductsPage />, api, as('operator'));
     await screen.findByText('Napoleon');
     expect(screen.queryByRole('button', { name: 'Tahrirlash' })).toBeNull();
     expect(screen.queryByRole('button', { name: '+ Mahsulot' })).toBeNull();
@@ -168,7 +168,7 @@ describe('availability toggle', () => {
       'GET /products?': () => ({ items: [product({ id: '1' })], nextCursor: null }),
       'PATCH /products/1': () => new Error('Could not update'),
     });
-    renderWithStore(<ProductsPage />, api, as('agent'));
+    renderWithStore(<ProductsPage />, api, as('operator'));
     const box = await screen.findByLabelText('Napoleon: sotuvda bor');
     expect(box).toBeChecked();
     await userEvent.click(box);

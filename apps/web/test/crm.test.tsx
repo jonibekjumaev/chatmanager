@@ -11,7 +11,7 @@ import { fakeApi, renderWithStore } from './helpers';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => '/' }));
 vi.mock('next/link', () => ({ default: ({ children, href }: any) => <a href={href}>{children}</a> }));
 
-const as = (role: 'owner' | 'agent') => (s: any) =>
+const as = (role: 'owner' | 'operator') => (s: any) =>
   s.dispatch(hydrate({ token: 'T', user: { id: 'u', name: 'A', role }, expiresAt: Date.now() + 1e6 }));
 const customer = (o = {}) => ({
   id: 'c1', name: 'Ali Valiyev', phone: '+998901234567', channel: 'telegram', notes: null, createdAt: '2026-01-01T00:00:00Z',
@@ -96,7 +96,7 @@ describe('customers page', () => {
     expect(await screen.findByLabelText('Rozilik havolasi')).toHaveValue('https://t.me/shopbot?start=c_abc');
     unmount();
 
-    renderWithStore(<CustomersPage />, api, as('agent'));
+    renderWithStore(<CustomersPage />, api, as('operator'));
     await userEvent.click(await screen.findByRole('button', { name: 'Ali Valiyev: ochish' }));
     expect(await screen.findByLabelText('Ism')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Rozilik havolasini yaratish' })).toBeNull();
@@ -168,7 +168,7 @@ describe('campaigns page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ha, yuborish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Another campaign is still sending');
     unmount();
-    renderWithStore(<CampaignsPage />, api, as('agent'));
+    renderWithStore(<CampaignsPage />, api, as('operator'));
     await screen.findByText('Aksiya');
     expect(screen.queryByRole('button', { name: '+ Kampaniya' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yuborish' })).toBeNull();
@@ -192,7 +192,7 @@ describe('lead to sale', () => {
   });
   it('is hidden for staff and for won leads', async () => {
     const { api } = fakeApi({ 'GET /leads': () => ({ items: [lead(), lead({ id: 'l2', status: 'won' })], nextCursor: null }) });
-    renderWithStore(<LeadsPage />, api, as('agent'));
+    renderWithStore(<LeadsPage />, api, as('operator'));
     await screen.findAllByText('Ali');
     expect(screen.queryByRole('button', { name: 'Sotuvga aylantirish' })).toBeNull();
   });

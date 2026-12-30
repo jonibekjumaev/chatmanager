@@ -9,14 +9,15 @@ import { useRealtime } from '@/features/inbox/useRealtime';
 import { Avatar, Icon, LogoMark } from '@/features/ui/Icons';
 import { useAppDispatch, useAppSelector } from '@/store';
 
-const NAV: { href: string; label: string; icon: string; soon?: boolean }[] = [
+const NAV: { href: string; label: string; icon: string; soon?: boolean; ownerOnly?: boolean }[] = [
   { href: '/inbox', label: 'Suhbatlar', icon: 'inbox' },
   { href: '/leads', label: 'Buyurtmalar', icon: 'leads' },
   { href: '/customers', label: 'Mijozlar', icon: 'customers' },
-  { href: '/campaigns', label: 'Kampaniyalar', icon: 'campaigns' },
+  { href: '/campaigns', label: 'Kampaniyalar', icon: 'campaigns', ownerOnly: true },
   { href: '/products', label: 'Mahsulotlar', icon: 'products' },
-  { href: '/knowledge', label: 'Bilim bazasi', icon: 'knowledge' },
-  { href: '/agent', label: 'AI sozlamalari', icon: 'agent' },
+  { href: '/knowledge', label: 'Bilim bazasi', icon: 'knowledge', ownerOnly: true },
+  { href: '/agent', label: 'AI sozlamalari', icon: 'agent', ownerOnly: true },
+  { href: '/team', label: 'Jamoa', icon: 'team', ownerOnly: true },
 ];
 
 /** Everything behind login. Without a valid session the user is sent to /login. */
@@ -34,6 +35,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   if (!hydrated || !token) return <p className="center-note">Yuklanmoqda…</p>;
 
+  // Operators work in Inbox, Leads, Customers and Products. The API refuses the rest anyway;
+  // this just does not show them a page full of errors.
+  const isOwner = user?.role === 'owner';
+  const nav = NAV.filter((n) => isOwner || !n.ownerOnly);
+  const blocked = !isOwner && NAV.some((n) => n.ownerOnly && path.startsWith(n.href));
+
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Asosiy menyu">
@@ -42,7 +49,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <span className="txt">Chat Manager</span>
         </strong>
         <ul>
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <li key={n.href}>
               {n.soon ? (
                 <span className="nav-item disabled" title="Tez orada">
@@ -75,7 +82,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Aloqa uzildi. Qayta ulanmoqda… Yangi xabarlar ulangandan keyin yuklanadi.
           </div>
         )}
-        {children}
+        {blocked ? (
+          <div className="page">
+            <p role="alert" className="error">
+              Bu bo‘lim faqat do‘kon egasi uchun.
+            </p>
+          </div>
+        ) : (
+          children
+        )}
       </div>
       <Toasts />
     </div>

@@ -21,7 +21,7 @@ pnpm --filter @chatmanager/api dev:worker   # queue worker (separate process)
 
 ## Dashboard (`apps/web`, Next.js + Redux Toolkit)
 `pnpm --filter @chatmanager/web dev` (port 3001). Set `NEXT_PUBLIC_API_URL` (browser-reachable API address, default `http://localhost:3000`) and make the API's `DASHBOARD_ORIGIN` equal to the dashboard's origin (CORS + Socket.IO).
-- Done: login (shop + login + password), Inbox with live updates (Socket.IO), reply, ai/human/paused switch, read marks, older-message paging, reconnect gap-fill, mobile layout.
+- Done: login (phone + password; several shops -> choose one), sign-up (`/signup`), forgot password (`/forgot`), invite page (`/invite/<token>`), team page (`/team`, owner only), Inbox with live updates (Socket.IO), reply, ai/human/paused switch, read marks, older-message paging, reconnect gap-fill, mobile layout.
 - Leads: list with status filter, call link, link to the chat, status and note editing; a new lead appears live with a toast.
 - Products: search, availability toggle (staff too), create/edit/delete (owner), allergens as unknown / none / listed. Excel or CSV import in three steps (preview with row-numbered problems, column mapping, confirm); nothing changes before the last step.
 - AI settings: rules, handoff conditions, tone, languages, working hours, extra instructions (owner edits, staff read). "Sinab ko'rish" is a playground: talk to the assistant with the saved or unsaved settings; nothing is saved, sent or turned into a lead, and it shows the tools used and whether it would hand off. Needs `AI_ENABLED=true` on the API process too; capped at 200 runs per shop per day. Notification settings (connect Telegram, test message, delivery log) are on the same page.

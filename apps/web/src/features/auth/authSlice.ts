@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
-import type { AuthUser, LoginResponse } from '@/lib/types';
+import type { AuthUser, LoginResponse, ShopChoice } from '@/lib/types';
 import type { ThunkExtra } from '@/store/types';
 
 const KEY = 'cm.auth';
@@ -39,14 +39,37 @@ export function loadSession(now = Date.now()): Stored | null {
   }
 }
 
+const toStored = (r: LoginResponse): Stored => ({
+  token: r.accessToken,
+  refreshToken: r.refreshToken,
+  user: r.user,
+  expiresAt: Date.now() + r.expiresIn * 1000,
+});
+
+/**
+ * Phone + password. The result is either a session (stored) or, for a person who works in several
+ * shops, a ShopChoice that the login page shows; nothing is saved until they choose.
+ * (`{shop, login}` is the old form for accounts made without a phone.)
+ */
 export const login = createAsyncThunk<
-  Stored,
-  { shop: string; login: string; password: string },
+  Stored | ShopChoice,
+  { phone: string; password: string } | { shop: string; login: string; password: string },
   { extra: ThunkExtra }
 >('auth/login', async (creds, { extra }) => {
-  const r = await extra.api.post<LoginResponse>('/auth/login', creds);
-  return { token: r.accessToken, refreshToken: r.refreshToken, user: r.user, expiresAt: Date.now() + r.expiresIn * 1000 };
+  const r = await extra.api.post<LoginResponse | ShopChoice>('/auth/login', creds);
+  return 'status' in r ? r : toStored(r);
 });
+
+export const selectShop = createAsyncThunk<Stored, { selectionToken: string; membershipId: string }, { extra: ThunkExtra }>(
+  'auth/selectShop',
+  async (body, { extra }) => toStored(await extra.api.post<LoginResponse>('/auth/select-shop', body)),
+);
+
+/** Sign-up and "accept invitation" both end with a ready session. */
+export const authenticate = createAsyncThunk<Stored, { path: string; body: unknown }, { extra: ThunkExtra }>(
+  'auth/authenticate',
+  async ({ path, body }, { extra }) => toStored(await extra.api.post<LoginResponse>(path, body)),
+);
 
 /** Log out on the server too (revokes the refresh token), then locally. The server call is best effort. */
 export const logout = createAsyncThunk<void, void, { state: { auth: AuthState }; extra: ThunkExtra }>(
@@ -78,8 +101,13 @@ const slice = createSlice({
   },
   extraReducers: (b) => {
     b.addCase(login.fulfilled, (state, a) => {
-      Object.assign(state, a.payload, { hydrated: true });
+      if ('token' in a.payload) Object.assign(state, a.payload, { hydrated: true });
     });
+    for (const t of [selectShop, authenticate]) {
+      b.addCase(t.fulfilled, (state, a) => {
+        Object.assign(state, a.payload, { hydrated: true });
+      });
+    }
   },
 });
 
