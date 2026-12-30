@@ -68,8 +68,8 @@ run('knowledge API and auto-return setting', () => {
       const u = await api().put(`/knowledge/${id}`).set(auth(tokenOwnerA)).send({ title: 'Yetkazib berish', content: 'Bepul' });
       expect(u.body.content).toBe('Bepul');
     });
-    it('staff can read but not change', async () => {
-      expect((await api().get('/knowledge').set(auth(tokenAgentA))).body.items).toHaveLength(1);
+    it('staff can neither read nor change (settings are the owner\'s)', async () => {
+      expect((await api().get('/knowledge').set(auth(tokenAgentA))).status).toBe(403);
       expect((await api().post('/knowledge').set(auth(tokenAgentA)).send({ title: 'x', content: 'y' })).status).toBe(403);
       expect((await api().put(`/knowledge/${id}`).set(auth(tokenAgentA)).send({ title: 'x', content: 'y' })).status).toBe(403);
       expect((await api().delete(`/knowledge/${id}`).set(auth(tokenAgentA))).status).toBe(403);

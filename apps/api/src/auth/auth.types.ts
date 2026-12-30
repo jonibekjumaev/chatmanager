@@ -11,5 +11,6 @@ export interface JwtClaims {
   tid: string;
   mid: string;
   role: 'owner' | 'operator';
+  iat: number;
   exp: number;
 }

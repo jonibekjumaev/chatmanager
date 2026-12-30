@@ -19,6 +19,7 @@ export function toMessageDto(m: MessageRow): MessageDto {
     status: m.status,
     failReason: m.failReason,
     via: m.via,
+    sentByName: m.sentByName,
     createdAt: m.createdAt.toISOString(),
   };
 }

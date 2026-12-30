@@ -62,7 +62,7 @@ export class ConversationsController {
   ) {
     const parsed = IdempotencyKey.safeParse(key);
     if (!parsed.success) throw new BadRequestException('Invalid Idempotency-Key');
-    return this.svc.send(a.tenantId, id, body.text, parsed.data);
+    return this.svc.send(a.tenantId, id, body.text, parsed.data, { userId: a.userId });
   }
 
   @Patch(':id/mode')

@@ -208,6 +208,9 @@ export class AuthService {
     try {
       const claims = await this.jwt.verifyAsync<JwtClaims>(token);
       if (!claims.sub || !claims.tid || !claims.mid) throw new Error('bad claims');
+      // A removed person's access token dies at once (it would otherwise live up to 15 more minutes).
+      const revokedAt = await this.redis.get(`cm:revoked-mid:${claims.mid}`);
+      if (revokedAt !== null && claims.iat <= Number(revokedAt)) throw new Error('revoked');
       return {
         ctx: { userId: claims.sub, tenantId: claims.tid, membershipId: claims.mid, role: claims.role },
         exp: claims.exp,

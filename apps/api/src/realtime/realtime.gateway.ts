@@ -17,6 +17,7 @@ export const tenantRoom = (tenantId: string) => `tenant:${tenantId}`;
 interface SocketData {
   tenantId: string;
   userId: string;
+  membershipId: string;
   exp: number;
 }
 
@@ -45,7 +46,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
       if (typeof token !== 'string') return next(new Error('unauthorized'));
       try {
         const { ctx, exp } = await this.auth.verify(token);
-        socket.data = { tenantId: ctx.tenantId, userId: ctx.userId, exp } satisfies SocketData;
+        socket.data = { tenantId: ctx.tenantId, userId: ctx.userId, membershipId: ctx.membershipId, exp } satisfies SocketData;
         next();
       } catch {
         next(new Error('unauthorized'));
@@ -72,6 +73,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnMo
     try {
       const { tenantId, event } = JSON.parse(raw) as EventEnvelope;
       if (typeof tenantId !== 'string' || !event?.name) return;
+      if (event.name === 'membership:removed') {
+        // Not for the browser: close that person's open sockets.
+        const { membershipId } = event.data as { membershipId: string };
+        for (const sock of this.server.sockets.sockets.values()) {
+          if ((sock.data as SocketData).membershipId === membershipId) sock.disconnect(true);
+        }
+        return;
+      }
       this.server.to(tenantRoom(tenantId)).emit(event.name, event.data);
     } catch (e) {
       this.log.warn(`bad event: ${(e as Error).message}`);

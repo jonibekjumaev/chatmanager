@@ -21,6 +21,7 @@ import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { NotifyChannelSchema } from '@chatmanager/shared';
 import { Auth, AuthGuard } from '../auth/auth.guard';
+import { Roles, RolesGuard } from '../auth/roles';
 import { AuthContext } from '../auth/auth.types';
 import { ZodPipe } from '../common/zod.pipe';
 import { loadEnv } from '../config/env';
@@ -46,7 +47,8 @@ function ownerOnly(a: AuthContext) {
   if (a.role !== 'owner') throw new ForbiddenException('Only the owner can change notification settings');
 }
 
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('owner') // settings pages: owner only, reading included
 @Controller('notify-settings')
 export class NotifySettingsController {
   private readonly log = new Logger(NotifySettingsController.name);

@@ -167,6 +167,10 @@ export const messages = pgTable(
     failReason: text('fail_reason'),
     /** Where a human reply was written: dashboard | channel_app (the owner's own Telegram app). Null otherwise. */
     via: text('via'),
+    /** Who wrote a human reply from the dashboard (null for customer, AI and phone-app replies). */
+    sentByUserId: uuid('sent_by_user_id').references(() => users.id),
+    /** Their name at that moment, so the inbox stays right after a rename or removal. */
+    sentByName: text('sent_by_name'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -402,9 +406,28 @@ export const refreshTokens = pgTable(
   (t) => [uniqueIndex('refresh_tokens_hash_idx').on(t.tokenHash), index('refresh_tokens_family_idx').on(t.familyId)],
 );
 
+/** A one-time link that lets someone join a shop. Only the hash of the token is stored. */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    role: text('role').notNull(), // owner | operator
+    tokenHash: text('token_hash').notNull(),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    usedByUserId: uuid('used_by_user_id').references(() => users.id),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('invitations_token_hash_idx').on(t.tokenHash), index('invitations_tenant_idx').on(t.tenantId, t.createdAt.desc())],
+);
+
 /** Every table that carries tenant_id; the RLS migration enables policies on these. */
 export const TENANT_SCOPED_TABLES = [
   'memberships',
+  'invitations',
   'channel_connections',
   'contacts',
   'conversations',

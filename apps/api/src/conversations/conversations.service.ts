@@ -11,7 +11,7 @@ import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { ConversationMode } from '@chatmanager/shared';
 import { decodeCursor, encodeCursor } from '../common/cursor';
 import { DbService, Db } from '../db/db.service';
-import { contacts, conversations, messages } from '../db/schema';
+import { contacts, conversations, messages, users } from '../db/schema';
 import { ConversationDto, EventsService, MessageDto } from '../events/events.service';
 import { OutboundJob } from '../queue/queue.constants';
 import { OUTBOUND_QUEUE_TOKEN } from '../queue/queue.module';
@@ -109,10 +109,11 @@ export class ConversationsService {
   }
 
   /** The owner replies from the dashboard: save, switch to human mode, queue the send. */
-  async send(tenantId: string, conversationId: string, text: string, clientKey?: string) {
+  async send(tenantId: string, conversationId: string, text: string, clientKey?: string, sender?: { userId: string }) {
     const now = new Date();
     const result = await this.dbs.withTenant(tenantId, async (tx) => {
       const conv = await this.requireConversation(tx, conversationId);
+      const [who] = sender ? await tx.select({ name: users.name }).from(users).where(eq(users.id, sender.userId)) : [];
       const [m] = await tx
         .insert(messages)
         .values({
@@ -122,6 +123,8 @@ export class ConversationsService {
           direction: 'out',
           sentBy: 'agent',
           via: 'dashboard',
+          sentByUserId: sender?.userId ?? null,
+          sentByName: who?.name ?? null,
           status: 'pending',
           text,
           clientKey: clientKey ?? null,

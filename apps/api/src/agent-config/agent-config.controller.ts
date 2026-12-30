@@ -22,6 +22,7 @@ import { AgentService } from '../agent/agent.service';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Auth, AuthGuard } from '../auth/auth.guard';
+import { Roles, RolesGuard } from '../auth/roles';
 import { AuthContext } from '../auth/auth.types';
 import { monthlyUsage } from '../agent/usage';
 import { ZodPipe } from '../common/zod.pipe';
@@ -53,7 +54,8 @@ const PlaygroundBody = z.object({
 /** Every playground run costs real LLM tokens. */
 const PLAYGROUND_DAILY_LIMIT = 200;
 
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('owner') // settings pages: owner only, reading included
 @Controller('agent-config')
 export class AgentConfigController {
   private readonly log = new Logger(AgentConfigController.name);

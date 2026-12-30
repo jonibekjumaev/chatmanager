@@ -261,7 +261,7 @@ run('inbox API and realtime', () => {
     it('only the owner may change it', async () => {
       const agentToken = (await login('shop-a', 'agent')).body.accessToken;
       expect((await api().put('/agent-config').set(as(agentToken)).send(body)).status).toBe(403);
-      expect((await api().get('/agent-config').set(as(agentToken))).status).toBe(200);
+      expect((await api().get('/agent-config').set(as(agentToken))).status).toBe(403); // settings are the owner's, reading too
     });
     it('validates input', async () => {
       const bad = [

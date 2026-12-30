@@ -11,6 +11,7 @@ export type RealtimeEvent =
   | { name: 'lead:new'; data: { lead: LeadDto } }
   | { name: 'lead:updated'; data: { lead: LeadDto } }
   | { name: 'ai:typing'; data: { conversationId: string } }
+  | { name: 'membership:removed'; data: { membershipId: string } }
   | { name: 'notify:failed'; data: { kind: string; refId: string; reason: string } };
 
 export interface LeadDto {
@@ -38,6 +39,8 @@ export interface MessageDto {
   failReason: string | null;
   /** dashboard | channel_app for human replies, null otherwise. */
   via: string | null;
+  /** Name of the staff member who wrote a dashboard reply (null for everything else). */
+  sentByName: string | null;
   createdAt: string;
 }
 export interface ConversationDto {
