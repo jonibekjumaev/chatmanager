@@ -66,6 +66,16 @@ const EnvSchema = z.object({
   SECRETS_KEY: z.string().optional(),
   /** Dashboard origin allowed by CORS and Socket.IO. */
   DASHBOARD_ORIGIN: z.string().default('http://localhost:3001'),
+  NODE_ENV: z.string().optional(),
+}).superRefine((env, ctx) => {
+  // Dev-only shortcut: it makes any private chat with the bot a customer chat. Never allowed in production.
+  if (env.NODE_ENV === 'production' && env.TELEGRAM_DEV_PLAIN_CONNECTION) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['TELEGRAM_DEV_PLAIN_CONNECTION'],
+      message: 'must not be set when NODE_ENV=production (dev-only setting)',
+    });
+  }
 });
 export type Env = z.infer<typeof EnvSchema>;
 
