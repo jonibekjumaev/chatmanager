@@ -90,6 +90,12 @@ export function AgentPage() {
             <UsageBar />
             {noConfigYet && <p className="muted">Hali sozlanmagan. Do‘kon nomini kiriting va saqlang, shunda AI ishlay oladi.</p>}
             {!isOwner && <p className="muted small">Sozlamalarni faqat do‘kon egasi o‘zgartira oladi.</p>}
+            {dirty && isOwner && (
+              <p role="status" className="muted small">
+                Saqlanmagan o‘zgarishlar bor. Mijozlarga hali <strong>eski</strong> sozlama ko‘rinadi.{' '}
+                <button className="link" onClick={() => setTab('try')}>Avval Sinab ko‘ring</button>, so‘ng saqlang.
+              </p>
+            )}
             <AgentForm value={draft} onChange={(v) => { setDraft(v); setJustSaved(false); }} readOnly={!isOwner} />
             {formError && <p role="alert" className="error">{formError}</p>}
             {isOwner && (

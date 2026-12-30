@@ -92,7 +92,7 @@ describe('knowledge page', () => {
 describe('auto-return setting', () => {
   const cfg = (o = {}) => ({
     businessName: 'Termiz Tort', tone: null, languages: ['uz', 'ru'], rules: [], handoffConditions: [], workingHours: null,
-    customInstructions: null, autoReturnMinutes: null, version: 2, ...o,
+    script: null, forbidden: [], autoReturnMinutes: null, version: 2, ...o,
   });
   const routes = (put?: (b: unknown) => unknown) => ({
     'GET /agent-config': () => cfg(),

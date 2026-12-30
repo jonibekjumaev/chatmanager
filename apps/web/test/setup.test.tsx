@@ -20,7 +20,7 @@ const state = (done: boolean[], over = {}) => ({
   ],
   ...over,
 });
-const cfg = { businessName: 'Termiz Tort', tone: null, languages: ['uz', 'ru'], rules: [], handoffConditions: [], workingHours: '9-18', customInstructions: 'x', autoReturnMinutes: 30, version: 1 };
+const cfg = { businessName: 'Termiz Tort', tone: null, languages: ['uz', 'ru'], rules: [], handoffConditions: [], workingHours: '9-18', script: 'x', forbidden: ['a'], autoReturnMinutes: 30, version: 1 };
 
 describe('setup checklist', () => {
   it('opens the first unfinished step and shows progress', async () => {
@@ -87,7 +87,8 @@ describe('setup checklist', () => {
       rules: ['Faqat Termiz bo‘ylab', 'Oldindan buyurtma'],
       handoffConditions: [],
       workingHours: '9-18',
-      customInstructions: 'x',
+      script: 'x',
+      forbidden: ['a'],
       autoReturnMinutes: 30,
     });
   });

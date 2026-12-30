@@ -68,7 +68,7 @@ describe('agent config', () => {
     expect(validateConfig(ok)).toBeNull();
     expect(validateConfig({ ...ok, businessName: ' ' })).toMatch(/nomini/);
     expect(validateConfig({ ...ok, languages: [] })).toMatch(/til/);
-    expect(validateConfig({ ...ok, customInstructions: 'x'.repeat(2001) })).toMatch(/2000/);
+    expect(validateConfig({ ...ok, script: 'x'.repeat(6001) })).toMatch(/6000/);
     expect(validateConfig({ ...ok, rules: Array(31).fill('r') })).toMatch(/30/);
     expect(validateConfig({ ...ok, rules: ['r'.repeat(301)] })).toMatch(/300/);
   });

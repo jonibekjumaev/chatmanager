@@ -159,7 +159,10 @@ export interface AgentConfig {
   rules: string[];
   handoffConditions: string[];
   workingHours: string | null;
-  customInstructions: string | null;
+  /** The shop's own AI script (how it talks, what to say). */
+  script: string | null;
+  /** Things the AI must never say or promise. */
+  forbidden: string[];
   /** Minutes of silence after which a chat in human mode goes back to the AI. null = never. */
   autoReturnMinutes: number | null;
   version: number;

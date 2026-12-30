@@ -1,7 +1,7 @@
 'use client';
 
 import type { AgentConfigInput } from '@/lib/types';
-import { AUTO_RETURN_MAX, AUTO_RETURN_MIN, MAX_CUSTOM } from './agentConfig';
+import { AUTO_RETURN_MAX, AUTO_RETURN_MIN, MAX_SCRIPT } from './agentConfig';
 
 function ListEditor({ label, hint, items, onChange, disabled }: { label: string; hint: string; items: string[]; onChange: (v: string[]) => void; disabled: boolean }) {
   return (
@@ -39,7 +39,7 @@ export function AgentForm({ value, onChange, readOnly }: { value: AgentConfigInp
   const set = <K extends keyof AgentConfigInput>(k: K, v: AgentConfigInput[K]) => onChange({ ...value, [k]: v });
   const toggleLang = (l: 'uz' | 'ru') =>
     set('languages', value.languages.includes(l) ? value.languages.filter((x) => x !== l) : [...value.languages, l]);
-  const custom = value.customInstructions ?? '';
+  const script = value.script ?? '';
 
   return (
     <div className="stack">
@@ -120,19 +120,43 @@ export function AgentForm({ value, onChange, readOnly }: { value: AgentConfigInp
           Mijoz yozgan va hech kim javob bermagan xabarga AI shu payt javob beradi. “Pauza” holatidagi suhbatlarga tegilmaydi.
         </span>
       </fieldset>
+      <ListEditor
+        label="Nima demaslik"
+        hint="AI hech qachon aytmasligi yoki va’da bermasligi kerak bo‘lgan narsalar. Masalan: “Chegirma va’da qilma”, “Raqobatchilarni tilga olma”."
+        items={value.forbidden}
+        disabled={readOnly}
+        onChange={(v) => set('forbidden', v)}
+      />
       <label>
-        Qo‘shimcha ko‘rsatma
+        Do‘kon script’i
         <textarea
-          rows={4}
-          value={custom}
+          rows={14}
+          value={script}
           disabled={readOnly}
-          maxLength={MAX_CUSTOM}
-          onChange={(e) => set('customInstructions', e.target.value)}
+          maxLength={MAX_SCRIPT}
+          placeholder={SCRIPT_EXAMPLE}
+          onChange={(e) => set('script', e.target.value)}
         />
         <span className="muted small">
-          {custom.length}/{MAX_CUSTOM}. Tizim qoidalari (xavfsizlik, buyurtma olish tartibi) bundan ustun turadi.
+          {script.length}/{MAX_SCRIPT}. Do‘koningiz qanday gaplashishi, nima deyishi va tipik savollarga qanday javob berishi. AI faqat shu script, mahsulotlar va bilim bazasi bo‘yicha javob beradi.
+          Tizim qoidalari (halollik, narx faqat katalogdan, xavfsizlik) script’dan ustun turadi, script ularni o‘zgartira olmaydi.
         </span>
+        {!readOnly && script.trim() === '' && (
+          <button type="button" className="link" onClick={() => set('script', SCRIPT_EXAMPLE)}>
+            Namunani qo‘yish
+          </button>
+        )}
       </label>
     </div>
   );
 }
+
+const SCRIPT_EXAMPLE = `Biz Termizdagi kichik tort do‘konimiz. Mijozlar bilan do‘stona, “siz” deb gaplashamiz.
+
+Salomlashish: “Assalomu alaykum! Qanday yordam bera olaman?” (qisqa, mijoz so‘ramaguncha o‘zingizni tanishtirmang).
+
+Tort buyurtmasi: kamida 1 kun oldin aytilishi kerak. Mijoz sana, necha kishilik va qanday tort kerakligini aytsa, buyurtmani qabul qiling.
+
+Yetkazib berish: faqat Termiz shahri ichida.
+
+Narx so‘ralsa: faqat katalogdagi narxni ayting. Chegirma haqida so‘rasalar, egasiga o‘tkazing.`;

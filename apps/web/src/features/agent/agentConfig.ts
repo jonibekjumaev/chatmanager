@@ -1,6 +1,6 @@
 import type { AgentConfig, AgentConfigInput } from '@/lib/types';
 
-export const MAX_CUSTOM = 2000;
+export const MAX_SCRIPT = 6000;
 export const AUTO_RETURN_MIN = 5;
 export const AUTO_RETURN_MAX = 1440;
 export const emptyConfig = (): AgentConfigInput => ({
@@ -10,7 +10,8 @@ export const emptyConfig = (): AgentConfigInput => ({
   rules: [],
   handoffConditions: [],
   workingHours: null,
-  customInstructions: null,
+  script: null,
+  forbidden: [],
   autoReturnMinutes: null,
 });
 
@@ -23,6 +24,7 @@ export function fromServer(c: AgentConfig | null | undefined): AgentConfigInput 
     languages: rest.languages ?? emptyConfig().languages,
     rules: rest.rules ?? [],
     handoffConditions: rest.handoffConditions ?? [],
+    forbidden: rest.forbidden ?? [],
   };
 }
 
@@ -36,7 +38,8 @@ export function normalize(c: AgentConfigInput): AgentConfigInput {
     rules: (c.rules ?? []).map((r) => r.trim()).filter(Boolean),
     handoffConditions: (c.handoffConditions ?? []).map((r) => r.trim()).filter(Boolean),
     workingHours: t(c.workingHours),
-    customInstructions: t(c.customInstructions),
+    script: t(c.script),
+    forbidden: (c.forbidden ?? []).map((r) => r.trim()).filter(Boolean),
     autoReturnMinutes: c.autoReturnMinutes ?? null,
   };
 }
@@ -49,10 +52,11 @@ export function validate(c: AgentConfigInput): string | null {
   if (!n.businessName) return 'Do‘kon nomini kiriting';
   if (n.businessName.length > 100) return 'Do‘kon nomi 100 belgidan oshmasin';
   if (n.languages.length === 0) return 'Kamida bitta tilni tanlang';
-  if ((n.customInstructions?.length ?? 0) > MAX_CUSTOM) return `Qo‘shimcha ko‘rsatma ${MAX_CUSTOM} belgidan oshmasin`;
+  if ((n.script?.length ?? 0) > MAX_SCRIPT) return `Script ${MAX_SCRIPT} belgidan oshmasin`;
+  if (n.forbidden.length > 30) return '“Nima demaslik” ro‘yxati 30 tadan oshmasin';
   if (n.rules.length > 30) return 'Qoidalar 30 tadan oshmasin';
   if (n.handoffConditions.length > 20) return 'Operatorga o‘tkazish shartlari 20 tadan oshmasin';
-  if ([...n.rules, ...n.handoffConditions].some((r) => r.length > 300)) return 'Har bir qoida 300 belgidan oshmasin';
+  if ([...n.rules, ...n.handoffConditions, ...n.forbidden].some((r) => r.length > 300)) return 'Har bir qoida 300 belgidan oshmasin';
   const m = n.autoReturnMinutes;
   if (m !== null && (!Number.isInteger(m) || m < AUTO_RETURN_MIN || m > AUTO_RETURN_MAX)) {
     return `Avtomatik qaytarish ${AUTO_RETURN_MIN} daqiqadan ${AUTO_RETURN_MAX} daqiqagacha (24 soat) bo‘lsin`;

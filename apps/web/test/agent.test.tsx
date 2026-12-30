@@ -16,7 +16,7 @@ const as = (role: 'owner' | 'operator') => (s: any) =>
 
 const config = (o = {}) => ({
   businessName: 'Termiz Tort', tone: 'samimiy', languages: ['uz', 'ru'], rules: ['Narxni katalogdan ayting'], handoffConditions: [],
-  workingHours: null, customInstructions: null, autoReturnMinutes: null, version: 4, ...o,
+  workingHours: null, script: null, forbidden: [], autoReturnMinutes: null, version: 4, ...o,
 });
 const notify = (o = {}) => ({ channel: 'telegram', phone: null, telegramConnected: true, botConfigured: true, canLink: true, ...o });
 const base = (extra: Parameters<typeof fakeApi>[0] = {}) =>
@@ -47,6 +47,35 @@ describe('AI usage', () => {
     renderWithStore(<AgentPage />, base({ 'GET /agent-config/usage': () => new Error('boom') }).api, as('owner'));
     await screen.findByLabelText(/Do‘kon nomi|Biznes nomi|nomi/i).catch(() => undefined);
     expect(screen.queryByText(/Shu oy AI sarfi/)).not.toBeInTheDocument();
+  });
+});
+
+describe('shop script', () => {
+  it('the owner writes a script and a "never say" list, and both are saved trimmed', async () => {
+    const { api, calls } = base({ 'PUT /agent-config': () => config({ version: 5 }) });
+    renderWithStore(<AgentPage />, api, as('owner'));
+    const script = await screen.findByLabelText(/Do‘kon script’i/);
+    await userEvent.type(script, '  Biz tort do‘konimiz.  ');
+    await userEvent.click(screen.getAllByRole('button', { name: '+ Qo‘shish' }).at(-1)!); // the "Nima demaslik" list is the last one
+    await userEvent.type(screen.getByLabelText('Nima demaslik 1'), ' Chegirma va’da qilma ');
+    await userEvent.click(screen.getByRole('button', { name: 'Saqlash' }));
+    await screen.findByText('Saqlandi ✓');
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ script: 'Biz tort do‘konimiz.', forbidden: ['Chegirma va’da qilma'] });
+  });
+
+  it('offers an example script when empty and warns that unsaved edits are not live yet', async () => {
+    renderWithStore(<AgentPage />, base().api, as('owner'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Namunani qo‘yish' }));
+    expect((screen.getByLabelText(/Do‘kon script’i/) as HTMLTextAreaElement).value).toMatch(/Termizdagi kichik tort/);
+    expect(screen.getByRole('status')).toHaveTextContent('Mijozlarga hali eski sozlama ko‘rinadi');
+    await userEvent.click(screen.getByRole('button', { name: 'Avval Sinab ko‘ring' }));
+    expect(screen.getByRole('tab', { name: /Sinab ko‘rish/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('an operator sees the settings read-only', async () => {
+    const { api } = base({ 'GET /agent-config': () => config({ script: 'Salom', forbidden: ['x'] }) });
+    renderWithStore(<AgentPage />, api, as('operator'));
+    expect(await screen.findByLabelText(/Do‘kon script’i/)).toBeDisabled();
   });
 });
 
