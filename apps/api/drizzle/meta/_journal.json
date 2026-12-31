@@ -134,6 +134,13 @@
       "when": 1798100500000,
       "tag": "0018_shop_script",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798100600000,
+      "tag": "0019_product_interest",
+      "breakpoints": true
     }
   ]
 }

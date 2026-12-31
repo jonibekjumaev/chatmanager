@@ -281,6 +281,27 @@ export const leads = pgTable(
   ],
 );
 
+/** What customers ask for (pilot item 5). One row per product found by an AI search, or product_id NULL when nothing matched. */
+export const productInterestEvents = pgTable(
+  'product_interest_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    contactId: uuid('contact_id').references(() => contacts.id, { onDelete: 'set null' }),
+    query: text('query').notNull(),
+    productId: uuid('product_id').references(() => products.id, { onDelete: 'set null' }),
+    matched: boolean('matched').notNull(),
+    wasAvailable: boolean('was_available'),
+    source: text('source').notNull().default('ai_search'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('pie_tenant_created_idx').on(t.tenantId, t.createdAt.desc()),
+    index('pie_tenant_product_idx').on(t.tenantId, t.productId),
+  ],
+);
+
 /**
  * Outbox of messages to the shop owner. A row is written in the same transaction as the
  * lead or handoff it is about, so the owner is told even if Redis or Telegram is down at that
@@ -441,6 +462,7 @@ export const TENANT_SCOPED_TABLES = [
   'products',
   'import_batches',
   'leads',
+  'product_interest_events',
   'owner_notifications',
   'refresh_tokens',
   'knowledge_items',

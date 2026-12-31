@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DbService } from '../db/db.service';
-import { contacts, conversations, leads, products } from '../db/schema';
+import { contacts, conversations, leads, productInterestEvents, products } from '../db/schema';
 import { EventsService, LeadDto } from '../events/events.service';
 import { ProductSearchService } from '../catalog/search.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
@@ -178,6 +178,7 @@ export class ToolExecutor {
       category: a.category,
       excludeAllergens: a.exclude_allergens,
     }, MAX_RESULTS);
+    await this.recordInterest(a.query, rows);
     if (rows.length === 0 && a.query.trim()) {
       // Nothing matched: show what the shop does sell, so the model can see a near miss
       // (wrong word, typo) instead of wrongly telling the customer the shop has no such thing.
@@ -192,6 +193,33 @@ export class ToolExecutor {
       }
     }
     return ok({ count: rows.length, products: rows.map((p) => productView(p, false)) });
+  }
+
+  /**
+   * Demand analytics (pilot item 5). Must never break the answer to the customer: a failure is
+   * logged and ignored. Not written in the playground (it would pollute the owner's real numbers).
+   * An empty query ("what do you sell?") says nothing about demand and is skipped.
+   */
+  private async recordInterest(query: string, rows: ProductRow[]): Promise<void> {
+    const q = query.trim();
+    if (this.ctx.dryRun || !q) return;
+    try {
+      await this.dbs.withTenant(this.ctx.tenantId, async (tx) => {
+        const [conv] = await tx
+          .select({ contactId: conversations.contactId })
+          .from(conversations)
+          .where(eq(conversations.id, this.ctx.conversationId));
+        if (!conv) return;
+        const base = { tenantId: this.ctx.tenantId, conversationId: this.ctx.conversationId, contactId: conv.contactId, query: q.slice(0, 200) };
+        const values =
+          rows.length === 0
+            ? [{ ...base, productId: null, matched: false, wasAvailable: null }]
+            : rows.map((p) => ({ ...base, productId: p.id, matched: true, wasAvailable: p.isAvailable }));
+        await tx.insert(productInterestEvents).values(values);
+      });
+    } catch (err) {
+      console.error('product interest event failed', err);
+    }
   }
 
   private async searchKnowledge(raw: unknown): Promise<ToolOutcome> {

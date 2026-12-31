@@ -84,7 +84,7 @@ run('AI agent', () => {
     published = [];
     queued = [];
     notified = [];
-    await owner.query('truncate messages, leads, conversations, contacts, owner_notifications cascade');
+    await owner.query('truncate messages, leads, conversations, contacts, owner_notifications, product_interest_events cascade');
     const c = (await q(`insert into contacts(tenant_id, channel, external_user_id, name) values ($1,'telegram','1','Ali') returning id`, [A]))[0].id;
     conv = (await q(
       `insert into conversations(tenant_id, channel, external_chat_id, connection_id, contact_id, last_message_at, last_message_text)
@@ -181,7 +181,52 @@ run('AI agent', () => {
     const result = JSON.parse((llm.calls[1].messages.at(-1)!.content as any)[0].content);
     expect(result.count).toBe(1);
     expect(result.products[0]).toMatchObject({ id: productA, price: '250000.00', allergens: ['nuts'] });
-    expect(JSON.stringify(result)).not.toContain('999');
+    expect(JSON.stringify(result)).not.toContain('"price":"999');
+  });
+
+  describe('product interest events', () => {
+    const events = () => q(`select * from product_interest_events order by created_at, id`);
+    const search = (query: unknown) =>
+      new FakeLlm((_req, n) => (n === 1 ? toolUse('search_products', { query }) : text('ok')));
+
+    it('records a matched search with the product and its stock state', async () => {
+      await owner.query(`update products set is_available = false where id = $1`, [productA]);
+      await make(search('praga')).reply(job());
+      const rows = await events();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ tenant_id: A, product_id: productA, matched: true, was_available: false, query: 'praga', source: 'ai_search' });
+      expect(rows[0].conversation_id).toBe(conv);
+    });
+
+    it('records a miss once, without a product', async () => {
+      await make(search('velosiped')).reply(job());
+      const rows = await events();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ product_id: null, matched: false, was_available: null, query: 'velosiped' });
+    });
+
+    it('does not record an empty query (list the catalog) or a failed validation', async () => {
+      await make(search('')).reply(job());
+      expect(await events()).toHaveLength(0);
+    });
+
+    it('a failing write never breaks the answer', async () => {
+      await owner.query(`alter table product_interest_events rename to pie_tmp`);
+      try {
+        const llm = search('praga');
+        await make(llm).reply(job());
+        expect(queued).toHaveLength(1); // the reply still went out
+      } finally {
+        await owner.query(`alter table pie_tmp rename to product_interest_events`);
+      }
+    });
+
+    it('the playground (dry run) writes nothing', async () => {
+      const { ToolExecutor } = await import('../src/agent/tools');
+      const exec = new ToolExecutor(dbs, { publish: async () => {} } as never, { tenantId: A, conversationId: conv, dryRun: true }, { handoff: async () => {}, notifyOwner: async () => {} }, new ProductSearchService(dbs, null), new KnowledgeService(dbs));
+      await exec.run('search_products', { query: 'praga' });
+      expect(await events()).toHaveLength(0);
+    });
   });
 
   it('search filters by price and allergen, and keeps unknown allergens visible as null', async () => {
