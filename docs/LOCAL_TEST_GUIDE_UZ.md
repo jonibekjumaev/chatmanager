@@ -63,7 +63,7 @@ Yangi tabda:
 set -a; source apps/api/.env; set +a
 NODE_ENV=production TELEGRAM_DEV_PLAIN_CONNECTION=demo-conn-1 pnpm --filter @chatmanager/api exec tsx -e "import('./src/config/env').then(m=>m.loadEnv())"
 ```
-**Kutilgan:** xato: `TELEGRAM_DEV_PLAIN_CONNECTION must not be set in production`. Ya’ni production'da xavfli dev rejim yoqilsa, server ishga tushmaydi.
+**Kutilgan:** xato, ichida `TELEGRAM_DEV_PLAIN_CONNECTION ... must not be set when NODE_ENV=production`. Ya’ni production'da xavfli dev rejim yoqilsa, server ishga tushmaydi.
 
 ## 5. [1-band] Do‘kon va egani yaratish
 Brauzerdan ro‘yxatdan o‘tish Telegram kodi talab qiladi (B qism). A qismda do‘konni skript bilan yaratamiz, telefon raqami bilan:
