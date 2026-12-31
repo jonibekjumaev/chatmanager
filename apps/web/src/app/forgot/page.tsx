@@ -6,12 +6,14 @@ import { useState, type FormEvent } from 'react';
 import { apiPost, errMessage } from '@/features/auth/authCalls';
 import { PhoneForm } from '@/features/auth/PhoneForm';
 import { TelegramStep } from '@/features/auth/TelegramStep';
+import { LanguageSwitch, useT } from '@/i18n';
 import type { PhoneSession } from '@/lib/types';
 import { useAppDispatch } from '@/store';
 
 /** Forgot password: same Telegram code as sign-up, then a new password. */
 export default function ForgotPage() {
   const dispatch = useAppDispatch();
+  const t = useT();
   const [session, setSession] = useState<PhoneSession | null>(null);
   const [form, setForm] = useState({ code: '', password: '' });
   const [error, setError] = useState<string | null>(null);
@@ -37,12 +39,12 @@ export default function ForgotPage() {
     <main className="login">
       <section className="card" aria-labelledby="forgot-title">
         <LogoMark />
-        <h1 id="forgot-title">Parolni tiklash</h1>
+        <h1 id="forgot-title">{t('Parolni tiklash')}</h1>
         {done ? (
           <>
-            <p role="status">Parol yangilandi. Boshqa qurilmalardagi sessiyalar tugatildi.</p>
+            <p role="status">{t('Parol yangilandi. Boshqa qurilmalardagi sessiyalar tugatildi.')}</p>
             <Link className="btn" href="/login">
-              Kirish
+              {t('Kirish')}
             </Link>
           </>
         ) : !session ? (
@@ -55,25 +57,28 @@ export default function ForgotPage() {
           <form onSubmit={submit} className="stack">
             <TelegramStep session={session} />
             <label>
-              Telegram’dagi kod
+              {t('Telegram’dagi kod')}
               <input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
             </label>
             <label>
-              Yangi parol (kamida 8 ta belgi)
+              {t('Yangi parol (kamida 8 ta belgi)')}
               <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" required minLength={8} />
             </label>
             {error && (
               <p role="alert" className="error">
-                {error}
+                {t(error)}
               </p>
             )}
             <button type="submit" disabled={busy}>
-              {busy ? 'Saqlanmoqda…' : 'Parolni almashtirish'}
+              {busy ? t('Saqlanmoqda…') : t('Parolni almashtirish')}
             </button>
           </form>
         )}
         <p className="small">
-          <Link href="/login">Kirishga qaytish</Link>
+          <Link href="/login">{t('Kirishga qaytish')}</Link>
+        </p>
+        <p className="small">
+          <LanguageSwitch />
         </p>
       </section>
     </main>

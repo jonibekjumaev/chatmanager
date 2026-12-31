@@ -1,7 +1,10 @@
 import type { Conversation, Message } from './types';
 
-export function displayName(c: Conversation): string {
-  return c.contact.name?.trim() || c.contact.phone || 'Noma‘lum mijoz';
+type Tr = (key: string) => string;
+const same: Tr = (k) => k;
+
+export function displayName(c: Conversation, t: Tr = same): string {
+  return c.contact.name?.trim() || c.contact.phone || t('Noma‘lum mijoz');
 }
 
 /** Today: "14:05". Earlier: "12.03". Bad input: "". */
@@ -15,12 +18,12 @@ export function shortTime(iso: string | null, now = new Date()): string {
 }
 
 /** What to show for a message that may be a voice note or a file instead of text. */
-export function messageBody(m: Message): string {
+export function messageBody(m: Message, t: Tr = same): string {
   if (m.text) return m.text;
   if (m.transcript) return `🎤 ${m.transcript}`;
   const a = m.attachments;
-  if (Array.isArray(a) && a.some((x) => x?.type === 'voice')) return '🎤 Ovozli xabar';
-  if (Array.isArray(a) && a.length > 0) return '📎 Fayl';
+  if (Array.isArray(a) && a.some((x) => x?.type === 'voice')) return `🎤 ${t('Ovozli xabar')}`;
+  if (Array.isArray(a) && a.length > 0) return `📎 ${t('Fayl')}`;
   return '…';
 }
 

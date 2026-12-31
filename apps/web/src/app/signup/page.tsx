@@ -8,6 +8,7 @@ import { authenticate } from '@/features/auth/authSlice';
 import { apiPost, errMessage } from '@/features/auth/authCalls';
 import { PhoneForm } from '@/features/auth/PhoneForm';
 import { TelegramStep } from '@/features/auth/TelegramStep';
+import { LanguageSwitch, useT } from '@/i18n';
 import type { PhoneSession } from '@/lib/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 
@@ -15,6 +16,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 export default function SignupPage() {
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const t = useT();
   const { hydrated, token } = useAppSelector((s) => s.auth);
   const [session, setSession] = useState<PhoneSession | null>(null);
   const [form, setForm] = useState({ code: '', shopName: '', name: '', password: '' });
@@ -44,7 +46,7 @@ export default function SignupPage() {
     <main className="login">
       <section className="card" aria-labelledby="signup-title">
         <LogoMark />
-        <h1 id="signup-title">Do‘kon yaratish</h1>
+        <h1 id="signup-title">{t('Do‘kon yaratish')}</h1>
         {!session ? (
           <PhoneForm
             lead="Telefon raqamingizni Telegram orqali tasdiqlaymiz."
@@ -55,33 +57,36 @@ export default function SignupPage() {
           <form onSubmit={submit} className="stack">
             <TelegramStep session={session} />
             <label>
-              Telegram’dagi kod
+              {t('Telegram’dagi kod')}
               <input value={form.code} onChange={set('code')} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
             </label>
             <label>
-              Do‘kon nomi
+              {t('Do‘kon nomi')}
               <input value={form.shopName} onChange={set('shopName')} required minLength={2} maxLength={80} />
             </label>
             <label>
-              Ismingiz
+              {t('Ismingiz')}
               <input value={form.name} onChange={set('name')} autoComplete="name" required minLength={2} maxLength={80} />
             </label>
             <label>
-              Parol (kamida 8 ta belgi)
+              {t('Parol (kamida 8 ta belgi)')}
               <input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" required minLength={8} />
             </label>
             {error && (
               <p role="alert" className="error">
-                {error}
+                {t(error)}
               </p>
             )}
             <button type="submit" disabled={busy}>
-              {busy ? 'Yaratilmoqda…' : 'Do‘konni yaratish'}
+              {busy ? t('Yaratilmoqda…') : t('Do‘konni yaratish')}
             </button>
           </form>
         )}
         <p className="small">
-          Akkauntingiz bormi? <Link href="/login">Kirish</Link>
+          {t('Akkauntingiz bormi?')} <Link href="/login">{t('Kirish')}</Link>
+        </p>
+        <p className="small">
+          <LanguageSwitch />
         </p>
       </section>
     </main>

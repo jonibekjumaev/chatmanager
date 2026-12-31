@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
+import { LanguageSwitch, useT } from '@/i18n';
 import { logout } from '@/features/auth/authSlice';
 import { Toasts } from '@/features/ui/Toasts';
 import { SubscriptionBanner } from '@/features/subscription/SubscriptionBanner';
@@ -29,6 +30,7 @@ const NAV: { href: string; label: string; icon: string; soon?: boolean; ownerOnl
 export default function AppLayout({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const t = useT();
   const path = usePathname();
   const { hydrated, token, user } = useAppSelector((s) => s.auth);
   const connection = useAppSelector((s) => s.inbox.connection);
@@ -42,7 +44,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     if (hydrated && !token) router.replace('/login');
   }, [hydrated, token, router]);
 
-  if (!hydrated || !token) return <p className="center-note">Yuklanmoqda…</p>;
+  if (!hydrated || !token) return <p className="center-note">{t('Yuklanmoqda…')}</p>;
 
   // Operators work in Inbox, Leads, Customers and Products. The API refuses the rest anyway;
   // this just does not show them a page full of errors.
@@ -52,7 +54,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Asosiy menyu">
+      <nav className="sidebar" aria-label={t('Asosiy menyu')}>
         <strong className="brand">
           <LogoMark />
           <span className="txt">Chat Manager</span>
@@ -61,14 +63,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {nav.map((n) => (
             <li key={n.href}>
               {n.soon ? (
-                <span className="nav-item disabled" title="Tez orada">
+                <span className="nav-item disabled" title={t('Tez orada')}>
                   <Icon name={n.icon} />
-                  <span className="txt">{n.label}</span>
+                  <span className="txt">{t(n.label)}</span>
                 </span>
               ) : (
-                <Link href={n.href} className={`nav-item${path.startsWith(n.href) ? ' active' : ''}`} title={n.label}>
+                <Link href={n.href} className={`nav-item${path.startsWith(n.href) ? ' active' : ''}`} title={t(n.label)}>
                   <Icon name={n.icon} />
-                  <span className="txt">{n.label}</span>
+                  <span className="txt">{t(n.label)}</span>
                 </Link>
               )}
             </li>
@@ -80,31 +82,32 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <span className="who-name">
             <span className="small ellipsis">{user?.name}</span>
           </span>
+          <LanguageSwitch className="lang-switch" />
           <button className="link" onClick={() => dispatch(logout())}>
-            Chiqish
+            {t('Chiqish')}
           </button>
         </div>
       </nav>
       <div className="content">
         {connection === 'offline' && (
           <div role="status" className="banner">
-            Aloqa uzildi. Qayta ulanmoqda… Yangi xabarlar ulangandan keyin yuklanadi.
+            {t('Aloqa uzildi. Qayta ulanmoqda… Yangi xabarlar ulangandan keyin yuklanadi.')}
           </div>
         )}
         {isOwner && <SubscriptionBanner />}
         {isOwner && onboarding.data && !onboarding.data.dismissed && !onboarding.data.complete && !path.startsWith('/setup') && (
           <div role="status" className="banner setup-banner">
-            <span>Sozlash tugamagan: {onboarding.data.steps.filter((s) => s.done).length} / {onboarding.data.steps.length} qadam bajarildi.</span>
-            <Link href="/setup">Sozlashni davom ettirish</Link>
+            <span>{t('Sozlash tugamagan: {done} / {total} qadam bajarildi.', { done: onboarding.data.steps.filter((s) => s.done).length, total: onboarding.data.steps.length })}</span>
+            <Link href="/setup">{t('Sozlashni davom ettirish')}</Link>
             <button className="link" onClick={() => dismiss(true)}>
-              Keyinroq
+              {t('Keyinroq')}
             </button>
           </div>
         )}
         {blocked ? (
           <div className="page">
             <p role="alert" className="error">
-              Bu bo‘lim faqat do‘kon egasi uchun.
+              {t('Bu bo‘lim faqat do‘kon egasi uchun.')}
             </p>
           </div>
         ) : (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useT } from '@/i18n';
 import type { PhoneSession } from '@/lib/types';
 import { normalizePhone, PHONE_ERROR } from './phone';
 import { errMessage } from './authCalls';
@@ -18,6 +19,7 @@ export function PhoneForm({
   onSession: (s: PhoneSession, phone: string) => void;
   lead?: string;
 }) {
+  const t = useT();
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,18 +41,18 @@ export function PhoneForm({
 
   return (
     <form onSubmit={submit} className="stack">
-      {lead && <p className="muted">{lead}</p>}
+      {lead && <p className="muted">{t(lead)}</p>}
       <label>
-        Telefon raqam
+        {t('Telefon raqam')}
         <input value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" inputMode="tel" required placeholder="+998 90 123 45 67" />
       </label>
       {error && (
         <p role="alert" className="error">
-          {error}
+          {t(error)}
         </p>
       )}
       <button type="submit" disabled={busy}>
-        {busy ? 'Yuborilmoqda…' : 'Davom etish'}
+        {busy ? t('Yuborilmoqda…') : t('Davom etish')}
       </button>
     </form>
   );

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useT } from '@/i18n';
 import { displayName, messageBody, MODE_LABEL, shortTime, CHANNEL_LABEL } from '@/lib/format';
 import { newKey } from '@/lib/id';
 import type { Message, Mode } from '@/lib/types';
@@ -25,6 +26,7 @@ const MODE_HINT: Record<Mode, string> = {
 
 export function ChatPanel() {
   const dispatch = useAppDispatch();
+  const t = useT();
   const id = useAppSelector((s) => s.inbox.selectedId);
   const conv = useAppSelector((s) => (id ? conversationSelectors.selectById(s, id) : undefined));
   const thread = useAppSelector((s) => (id ? s.inbox.threads[id] : undefined));
@@ -46,36 +48,36 @@ export function ChatPanel() {
 
   if (!id) {
     return (
-      <section className="chat empty" aria-label="Suhbat">
-        <p className="muted">Suhbatni tanlang</p>
+      <section className="chat empty" aria-label={t('Suhbat')}>
+        <p className="muted">{t('Suhbatni tanlang')}</p>
       </section>
     );
   }
 
   return (
-    <section className="chat" aria-label="Suhbat">
+    <section className="chat" aria-label={t('Suhbat')}>
       <header className="pane-head chat-head">
-        <button className="back" onClick={() => dispatch(inboxActions.select(null))} aria-label="Ro‘yxatga qaytish">
+        <button className="back" onClick={() => dispatch(inboxActions.select(null))} aria-label={t('Ro‘yxatga qaytish')}>
           ←
         </button>
         <div className="grow">
-          <strong>{conv ? displayName(conv) : '…'}</strong>
+          <strong>{conv ? displayName(conv, t) : '…'}</strong>
           <div className="muted small">
             {conv?.contact.phone ? `${conv.contact.phone} · ` : ''}
             {conv ? (CHANNEL_LABEL[conv.channel] ?? conv.channel) : ''}
           </div>
         </div>
         {conv && (
-          <div className="modes" role="group" aria-label="Rejim">
+          <div className="modes" role="group" aria-label={t('Rejim')}>
             {MODES.map((m) => (
               <button
                 key={m}
                 className={`mode-btn${conv.mode === m ? ' on' : ''}`}
                 aria-pressed={conv.mode === m}
-                title={MODE_HINT[m]}
+                title={t(MODE_HINT[m])}
                 onClick={() => conv.mode !== m && dispatch(changeMode({ conversationId: conv.id, mode: m }))}
               >
-                {MODE_LABEL[m]}
+                {t(MODE_LABEL[m])}
               </button>
             ))}
           </div>
@@ -93,7 +95,7 @@ export function ChatPanel() {
       />
 
       {conv?.mode === 'ai' && (
-        <p className="hint small">AI javob bermoqda. Yozsangiz suhbat operator rejimiga o‘tadi.</p>
+        <p className="hint small">{t('AI javob bermoqda. Yozsangiz suhbat operator rejimiga o‘tadi.')}</p>
       )}
       <Composer conversationId={id} disabled={connection === 'offline'} error={sendError} />
     </section>
@@ -110,6 +112,7 @@ function Messages(p: {
   typing: boolean;
 }) {
   const dispatch = useAppDispatch();
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // follow new messages only while the user is at the bottom
   const prevHeight = useRef<number | null>(null);
@@ -138,13 +141,13 @@ function Messages(p: {
 
   return (
     <div className="messages" ref={box} onScroll={onScroll} role="log" aria-live="polite">
-      {p.status === 'loading' && <p className="center-note muted">Yuklanmoqda…</p>}
+      {p.status === 'loading' && <p className="center-note muted">{t('Yuklanmoqda…')}</p>}
       {p.status === 'error' && (
         <div className="pad">
           <p role="alert" className="error">
-            {p.error}
+            {p.error && t(p.error)}
           </p>
-          <button onClick={() => dispatch(fetchThread(p.conversationId))}>Qayta urinish</button>
+          <button onClick={() => dispatch(fetchThread(p.conversationId))}>{t('Qayta urinish')}</button>
         </div>
       )}
       {p.hasMore && (
@@ -156,13 +159,13 @@ function Messages(p: {
             void dispatch(fetchOlder(p.conversationId));
           }}
         >
-          {p.loadingOlder ? 'Yuklanmoqda…' : 'Oldingi xabarlar'}
+          {p.loadingOlder ? t('Yuklanmoqda…') : t('Oldingi xabarlar')}
         </button>
       )}
       {p.items.map((m) => (
         <Bubble key={m.id} m={m} />
       ))}
-      {p.typing && <p className="typing muted small">AI yozmoqda…</p>}
+      {p.typing && <p className="typing muted small">{t('AI yozmoqda…')}</p>}
     </div>
   );
 }
@@ -171,15 +174,16 @@ function Messages(p: {
 const WHO: Record<string, string> = { ai: 'AI', agent: 'Siz' };
 
 function Bubble({ m }: { m: Message }) {
+  const t = useT();
   const mine = m.direction === 'out';
   return (
     <div className={`bubble ${mine ? 'out' : 'in'}${m.status === 'failed' ? ' failed' : ''}`}>
-      {mine && <span className="who small">{m.sentBy === 'agent' && m.via === 'channel_app' ? 'Operator (telefondan)' : m.sentBy === 'agent' && m.sentByName ? m.sentByName : (WHO[m.sentBy] ?? m.sentBy)}</span>}
-      <p>{messageBody(m)}</p>
+      {mine && <span className="who small">{m.sentBy === 'agent' && m.via === 'channel_app' ? t('Operator (telefondan)') : m.sentBy === 'agent' && m.sentByName ? m.sentByName : (WHO[m.sentBy] ? t(WHO[m.sentBy]!) : m.sentBy)}</span>}
+      <p>{messageBody(m, t)}</p>
       <span className="meta small">
         {shortTime(m.createdAt)}
-        {m.status === 'pending' && ' · yuborilmoqda…'}
-        {m.status === 'failed' && ' · yuborilmadi'}
+        {m.status === 'pending' && ` · ${t('yuborilmoqda…')}`}
+        {m.status === 'failed' && ` · ${t('yuborilmadi')}`}
       </span>
       {m.status === 'failed' && m.failReason && <span className="fail-reason small">{m.failReason}</span>}
     </div>
@@ -188,6 +192,7 @@ function Bubble({ m }: { m: Message }) {
 
 function Composer({ conversationId, disabled, error }: { conversationId: string; disabled: boolean; error: string | null }) {
   const dispatch = useAppDispatch();
+  const t = useT();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const clean = text.trim();
@@ -223,7 +228,7 @@ function Composer({ conversationId, disabled, error }: { conversationId: string;
     <div className="composer">
       {error && (
         <p role="alert" className="error small">
-          {error}
+          {t(error)}
         </p>
       )}
       <div className="composer-row">
@@ -231,13 +236,13 @@ function Composer({ conversationId, disabled, error }: { conversationId: string;
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, MAX))}
           onKeyDown={onKey}
-          placeholder={disabled ? 'Aloqa yo‘q…' : 'Xabar yozing (Enter — yuborish)'}
+          placeholder={disabled ? t('Aloqa yo‘q…') : t('Xabar yozing (Enter — yuborish)')}
           rows={2}
-          aria-label="Xabar"
+          aria-label={t('Xabar')}
           disabled={disabled}
         />
         <button onClick={send} disabled={!clean || busy || disabled}>
-          Yuborish
+          {t('Yuborish')}
         </button>
       </div>
     </div>

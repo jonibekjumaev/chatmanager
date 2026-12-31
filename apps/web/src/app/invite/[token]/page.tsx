@@ -8,6 +8,7 @@ import { authenticate } from '@/features/auth/authSlice';
 import { apiGet, apiPost } from '@/features/auth/authCalls';
 import { PhoneForm } from '@/features/auth/PhoneForm';
 import { TelegramStep } from '@/features/auth/TelegramStep';
+import { LanguageSwitch, useT } from '@/i18n';
 import type { InvitePreview, PhoneSession } from '@/lib/types';
 import { useAppDispatch, useAppSelector } from '@/store';
 
@@ -16,6 +17,7 @@ export default function InvitePage() {
   const { token: linkToken } = useParams<{ token: string }>();
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const t = useT();
   const { hydrated, token } = useAppSelector((s) => s.auth);
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
@@ -55,24 +57,27 @@ export default function InvitePage() {
   }
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
+  // the shop name stays bold: split the translated sentence around its {shop} placeholder
+  const sentence = t('Sizni {shop} do‘koniga {role} sifatida taklif qilishdi.', { role: preview?.role === 'owner' ? t('ega') : t('operator') }).split('{shop}');
+
   return (
     <main className="login">
       <section className="card" aria-labelledby="invite-title">
         <LogoMark />
-        <h1 id="invite-title">Jamoaga taklif</h1>
+        <h1 id="invite-title">{t('Jamoaga taklif')}</h1>
         {broken ? (
           <>
             <p role="alert" className="error">
-              {broken}
+              {t(broken)}
             </p>
-            <Link href="/login">Kirish</Link>
+            <Link href="/login">{t('Kirish')}</Link>
           </>
         ) : !preview ? (
-          <p className="muted">Yuklanmoqda…</p>
+          <p className="muted">{t('Yuklanmoqda…')}</p>
         ) : (
           <>
             <p>
-              Sizni <strong>{preview.shopName}</strong> do‘koniga {preview.role === 'owner' ? 'ega' : 'operator'} sifatida taklif qilishdi.
+              {sentence[0]}<strong>{preview.shopName}</strong>{sentence[1]}
             </p>
             {!session ? (
               <PhoneForm
@@ -84,30 +89,33 @@ export default function InvitePage() {
               <form onSubmit={submit} className="stack">
                 <TelegramStep session={session} />
                 <label>
-                  Telegram’dagi kod
+                  {t('Telegram’dagi kod')}
                   <input value={form.code} onChange={set('code')} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
                 </label>
-                <p className="muted small">Akkauntingiz bo‘lsa, ism va parolni bo‘sh qoldiring: o‘z parolingiz bilan kirasiz.</p>
+                <p className="muted small">{t('Akkauntingiz bo‘lsa, ism va parolni bo‘sh qoldiring: o‘z parolingiz bilan kirasiz.')}</p>
                 <label>
-                  Ismingiz
+                  {t('Ismingiz')}
                   <input value={form.name} onChange={set('name')} autoComplete="name" maxLength={80} />
                 </label>
                 <label>
-                  Parol (kamida 8 ta belgi)
+                  {t('Parol (kamida 8 ta belgi)')}
                   <input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" minLength={8} />
                 </label>
                 {error && (
                   <p role="alert" className="error">
-                    {error}
+                    {t(error)}
                   </p>
                 )}
                 <button type="submit" disabled={busy}>
-                  {busy ? 'Qo‘shilmoqda…' : 'Jamoaga qo‘shilish'}
+                  {busy ? t('Qo‘shilmoqda…') : t('Jamoaga qo‘shilish')}
                 </button>
               </form>
             )}
           </>
         )}
+        <p className="small">
+          <LanguageSwitch />
+        </p>
       </section>
     </main>
   );

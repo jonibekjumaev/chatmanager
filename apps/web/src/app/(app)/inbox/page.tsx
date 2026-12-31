@@ -2,15 +2,17 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
+import { useT } from '@/i18n';
 import { ChatPanel } from '@/features/inbox/ChatPanel';
 import { ConversationList } from '@/features/inbox/ConversationList';
 import { fetchConversations, inboxActions } from '@/features/inbox/inboxSlice';
 import { useAppDispatch, useAppSelector } from '@/store';
 
 export default function InboxPage() {
+  const t = useT();
   // useSearchParams needs a Suspense boundary for static rendering.
   return (
-    <Suspense fallback={<p className="center-note">Yuklanmoqda…</p>}>
+    <Suspense fallback={<p className="center-note">{t('Yuklanmoqda…')}</p>}>
       <Inbox />
     </Suspense>
   );
