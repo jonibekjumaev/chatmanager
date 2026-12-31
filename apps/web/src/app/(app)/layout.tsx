@@ -12,6 +12,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 
 const NAV: { href: string; label: string; icon: string; soon?: boolean; ownerOnly?: boolean }[] = [
   { href: '/setup', label: 'Sozlash', icon: 'spark', ownerOnly: true },
+  { href: '/dashboard', label: 'Boshqaruv', icon: 'spark', ownerOnly: true },
   { href: '/inbox', label: 'Suhbatlar', icon: 'inbox' },
   { href: '/leads', label: 'Buyurtmalar', icon: 'leads' },
   { href: '/customers', label: 'Mijozlar', icon: 'customers' },

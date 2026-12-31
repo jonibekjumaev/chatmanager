@@ -41,7 +41,7 @@ export const crmApi = baseApi.injectEndpoints({
     }),
     convertLead: build.mutation<{ order: Order; created: boolean }, { id: string; amount: number }>({
       query: ({ id, amount }) => ({ url: `/crm/leads/${id}/convert`, method: 'POST', body: { amount } }),
-      invalidatesTags: ['Customers', 'Leads'],
+      invalidatesTags: ['Customers', 'Leads', 'Dashboard'],
     }),
 
     listCampaigns: build.query<{ items: Campaign[]; limits: { name: number; text: number; maxRecipients: number; startsPerDay: number } }, void>({
