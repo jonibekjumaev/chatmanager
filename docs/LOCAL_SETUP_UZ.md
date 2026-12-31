@@ -119,19 +119,14 @@ EMBEDDINGS_PROVIDER=gemini
 Voyage kerak bo'lsa: `EMBEDDINGS_PROVIDER=voyage` + `VOYAGE_API_KEY=...`.
 
 ## 10. Haqiqiy Telegram bot ulash (ixtiyoriy)
-Bu kod mijozlar bilan **Telegram Business** orqali ishlaydi (do'kon egasida Telegram Premium bo'lishi kerak). Oddiy bot chati mijoz uchun emas. Bot token bilan nima qilish mumkin:
-1. Telegram'da @BotFather → `/newbot` → token va username ol.
-2. `.env` ga yoz: `TELEGRAM_BOT_TOKEN=...`, `TELEGRAM_BOT_USERNAME=bot_username` (@ siz). API va worker'ni qayta ishga tushir.
-3. Telegram serverlari sening Mac'ingga yetib borishi uchun public URL kerak: `brew install cloudflared` → `cloudflared tunnel --url http://localhost:3000` (https://....trycloudflare.com chiqadi).
-4. Webhook'ni ulash (secret `.env` dagi `TELEGRAM_WEBHOOK_SECRET` bilan bir xil):
+Bu kod mijozlar bilan **Telegram Business** orqali ishlaydi (do'kon egasida Telegram Premium bo'lishi kerak). Butun jarayon (bot yaratish, Business Mode, webhook, wizard, butun zanjirni sinash va nosozliklar) alohida yo'riqnomada: **[TELEGRAM_BUSINESS_TEST_UZ.md](TELEGRAM_BUSINESS_TEST_UZ.md)**.
+
+Qisqasi: `.env` ga `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` yozing, tunnel oching va:
 ```bash
-curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-  -d url=https://<tunnel-url>/webhooks/telegram \
-  -d secret_token=change-me-please \
-  -d 'allowed_updates=["message","business_message","business_connection"]'
+pnpm --filter @chatmanager/api telegram:webhook set https://<tunnel-manzili>
+pnpm --filter @chatmanager/api telegram:doctor   # hammasi ✅ bo'lishi kerak
 ```
-5. Egasiga bildirishnoma: dashboard'da notify settings'dan Telegram link ol, bosib bot'da Start bos. Yangi lead va handoff xabarlari shu chatga keladi.
-6. Haqiqiy mijoz chati (Premium kerak): Telegram → Settings → Business → Chatbots → botingni tanla. Bot `business_connection_id` oladi: uni olish uchun webhook'ni ulashdan **oldin** `curl "https://api.telegram.org/bot<TOKEN>/getUpdates"` (allowed_updates bilan `business_connection`) ichidan `id` ni ol, so'ng yangi do'kon: `provision -- --slug real --name ... --login ... --password ... --telegram-connection <id>`. Bu qism hali haqiqiy Telegram bilan sinalmagan, ishlamasa log'ni menga yubor.
+Do'kon ulanishi endi qo'lda emas: ega dashboard'dagi `/setup` wizard'ida botni Telegram Business'ga qo'shadi va ulanish avtomatik bog'lanadi.
 
 ### 10.1. Premium'siz sinash (faqat dev)
 `apps/api/.env` ga qo'sh: `TELEGRAM_DEV_PLAIN_CONNECTION=demo-conn-1` (api va worker'ni qayta ishga tushir). Shunda botga yozilgan oddiy private xabarlar `demo` do'konning mijoz xabari bo'ladi, AI javobi oddiy bot xabari bo'lib qaytadi. `setWebhook` da `allowed_updates=["message"]` bo'lsin. Production'da hech qachon yoqma.
