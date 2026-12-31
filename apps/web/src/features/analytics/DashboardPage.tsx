@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { parseAmount } from '@/features/crm/CustomerModal';
 import { useConvertLeadMutation } from '@/features/crm/crmApi';
 import { errorText } from '@/store/baseApi';
+import { useGetSubscriptionQuery, subscriptionText } from '@/features/subscription/subscriptionApi';
 import { useGetSummaryQuery, type DashboardSummary } from './analyticsApi';
 
 const PERIODS = [
@@ -20,6 +21,7 @@ export function DashboardPage() {
   const [days, setDays] = useState(7);
   const q = useGetSummaryQuery(days);
   const r = q.data;
+  const sub = useGetSubscriptionQuery().data;
 
   return (
     <div className="page">
@@ -34,6 +36,12 @@ export function DashboardPage() {
         </div>
       </header>
       <div className="page-body">
+        {sub && (
+          <p className="small" aria-label="Tarif">
+            <strong>Tarif:</strong> {subscriptionText(sub)}
+            {sub.tokens.limit > 0 && <span className="muted"> · AI limiti bu oy: {Math.round((sub.tokens.used / sub.tokens.limit) * 100)}%</span>}
+          </p>
+        )}
         {q.isLoading && <p className="muted">Yuklanmoqda…</p>}
         {q.isError && (
           <div>

@@ -26,11 +26,12 @@ const summary = (over = {}) => ({
   recent: [{ id: 'c1', channel: 'telegram', mode: 'human', name: 'Vali', lastMessageText: 'salom', lastMessageAt: '2026-01-07T10:00:00.000Z', handoffReason: 'Shikoyat' }],
   ...over,
 });
+const subRoute = { 'GET /subscription': () => ({ plan: 'trial', state: 'trial', active: true, endsAt: '2026-02-01T00:00:00.000Z', daysLeft: 9, tokens: { month: '2026-01', used: 250, limit: 1000 } }) };
 const stat = (name: string) => screen.getByRole('group', { name });
 
 describe('dashboard', () => {
   it('shows the cards with changes against the previous period', async () => {
-    const { api } = fakeApi({ 'GET /analytics/summary?days=7': () => summary() });
+    const { api } = fakeApi({ ...subRoute, 'GET /analytics/summary?days=7': () => summary() });
     renderWithStore(<DashboardPage />, api, owner);
     await screen.findByRole('group', { name: 'Yangi lead’lar' });
     expect(within(stat('Yangi lead’lar')).getByText('6')).toBeInTheDocument();
@@ -42,14 +43,22 @@ describe('dashboard', () => {
     expect(within(stat('Lead’ga aylanish')).getByText(/AI: 3\/15 · odam qo‘shilgan: 3\/5 \(60%\)/)).toBeInTheDocument();
   });
 
+  it('shows the plan, days left and AI budget used', async () => {
+    const { api } = fakeApi({ ...subRoute, 'GET /analytics/summary?days=7': () => summary() });
+    renderWithStore(<DashboardPage />, api, owner);
+    const line = await screen.findByLabelText('Tarif');
+    expect(line).toHaveTextContent('Sinov: 9 kun qoldi');
+    expect(line).toHaveTextContent('AI limiti bu oy: 25%');
+  });
+
   it('asks to set working hours when they are not a clear range', async () => {
-    const { api } = fakeApi({ 'GET /analytics/summary?days=7': () => summary({ afterHours: { configured: false, messages: 0, conversations: 0, hours: null } }) });
+    const { api } = fakeApi({ ...subRoute, 'GET /analytics/summary?days=7': () => summary({ afterHours: { configured: false, messages: 0, conversations: 0, hours: null } }) });
     renderWithStore(<DashboardPage />, api, owner);
     expect(await screen.findByText(/“9-18” ko‘rinishida/)).toBeInTheDocument();
   });
 
   it('lists products, gaps, recent chats with handoff reason', async () => {
-    const { api } = fakeApi({ 'GET /analytics/summary?days=7': () => summary() });
+    const { api } = fakeApi({ ...subRoute, 'GET /analytics/summary?days=7': () => summary() });
     renderWithStore(<DashboardPage />, api, owner);
     expect(await within(await screen.findByRole('region', { name: 'Top mahsulotlar' })).findByText('Praga tort')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Katalogda yo‘q' })).getByText('velosiped')).toBeInTheDocument();
@@ -61,6 +70,7 @@ describe('dashboard', () => {
 
   it('switches the period', async () => {
     const { api, calls } = fakeApi({
+      ...subRoute,
       'GET /analytics/summary?days=7': () => summary(),
       'GET /analytics/summary?days=1': () => summary({ days: 1, leads: { count: 1, previous: 0 } }),
     });
@@ -72,6 +82,7 @@ describe('dashboard', () => {
 
   it('marks a new lead as an order with its amount', async () => {
     const { api, calls } = fakeApi({
+      ...subRoute,
       'GET /analytics/summary?days=7': () => summary(),
       'POST /crm/leads/l1/convert': () => ({ order: { id: 'o1' }, created: true }),
     });
@@ -87,7 +98,7 @@ describe('dashboard', () => {
   });
 
   it('shows an error with retry', async () => {
-    const { api } = fakeApi({ 'GET /analytics/summary': () => { throw { status: 500, message: 'boom' }; } });
+    const { api } = fakeApi({ ...subRoute, 'GET /analytics/summary': () => { throw { status: 500, message: 'boom' }; } });
     renderWithStore(<DashboardPage />, api, owner);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Qayta urinish' })).toBeInTheDocument();

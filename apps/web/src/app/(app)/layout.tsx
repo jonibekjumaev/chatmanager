@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { logout } from '@/features/auth/authSlice';
 import { Toasts } from '@/features/ui/Toasts';
+import { SubscriptionBanner } from '@/features/subscription/SubscriptionBanner';
 import { useGetOnboardingQuery, useSetDismissedMutation } from '@/features/onboarding/onboardingApi';
 import { useRealtime } from '@/features/inbox/useRealtime';
 import { Avatar, Icon, LogoMark } from '@/features/ui/Icons';
@@ -90,6 +91,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Aloqa uzildi. Qayta ulanmoqda… Yangi xabarlar ulangandan keyin yuklanadi.
           </div>
         )}
+        {isOwner && <SubscriptionBanner />}
         {isOwner && onboarding.data && !onboarding.data.dismissed && !onboarding.data.complete && !path.startsWith('/setup') && (
           <div role="status" className="banner setup-banner">
             <span>Sozlash tugamagan: {onboarding.data.steps.filter((s) => s.done).length} / {onboarding.data.steps.length} qadam bajarildi.</span>
