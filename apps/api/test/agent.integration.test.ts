@@ -132,6 +132,48 @@ run('AI agent', () => {
     expect(JSON.stringify(llm.calls[1].messages.at(-1))).toContain('invalid arguments');
   });
 
+  describe('subscription', () => {
+    const setPlan = (plan: string, trial: string, paid: string | null) =>
+      owner.query(`update tenants set plan = $1, trial_ends_at = now() + $2::interval, paid_until = ${paid ? `now() + '${paid}'::interval` : 'null'} where id = $3`, [plan, trial, A]);
+    afterEach(() => setPlan('trial', '14 days', null));
+
+    it('an ended trial: no model call, no reply, one warning to the owner', async () => {
+      await setPlan('trial', '-1 day', null);
+      const llm = new FakeLlm(() => text('should not be called'));
+      expect(await make(llm).reply(job())).toEqual({ status: 'skipped', reason: 'subscription_expired' });
+      expect(llm.calls).toHaveLength(0);
+      expect(queued).toHaveLength(0);
+      expect(notified).toHaveLength(1);
+      const rows = await q(`select ref_id from owner_notifications where kind = 'subscription'`);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].ref_id).toMatch(/^expired:trial:/);
+      // the customer writes again: still silent, but the owner is not warned twice
+      await make(llm).reply(job());
+      expect(notified).toHaveLength(1);
+      expect(await q(`select 1 from owner_notifications where kind = 'subscription'`)).toHaveLength(1);
+      // the chat stays in AI mode: when the owner pays, the AI simply continues
+      expect((await q(`select mode from conversations where id = $1`, [conv]))[0].mode).toBe('ai');
+    });
+
+    it('a paid plan answers even though the trial is long over', async () => {
+      await setPlan('basic', '-30 days', '10 days');
+      expect((await make(new FakeLlm(() => text('ok'))).reply(job())).status).toBe('replied');
+    });
+
+    it('a lapsed paid plan is silent too', async () => {
+      await setPlan('pro', '30 days', '-1 hour');
+      const llm = new FakeLlm(() => text('no'));
+      expect(await make(llm).reply(job())).toEqual({ status: 'skipped', reason: 'subscription_expired' });
+      expect((await q(`select ref_id from owner_notifications where kind = 'subscription'`))[0].ref_id).toMatch(/^expired:pro:/);
+    });
+
+    it('another shop\'s plan does not matter', async () => {
+      await owner.query(`update tenants set trial_ends_at = now() - interval '1 day' where id = $1`, [B]);
+      expect((await make(new FakeLlm(() => text('ok'))).reply(job())).status).toBe('replied');
+      await owner.query(`update tenants set trial_ends_at = now() + interval '14 days' where id = $1`, [B]);
+    });
+  });
+
   describe('monthly token limit', () => {
     // Past AI replies live in another conversation, so they do not make this one look answered.
     const spend = async (tenant: string, tokens: number, when = 'now()') => {

@@ -24,7 +24,11 @@ export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
+  /** trial | basic | pro. Whether the AI may answer is decided by subscription.ts from this and the two dates. */
   plan: text('plan').notNull().default('trial'),
+  trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }).notNull().defaultNow(),
+  /** End of the paid period, set by the admin script. */
+  paidUntil: timestamp('paid_until', { withTimezone: true }),
   status: text('status').notNull().default('active'),
   notifyChannel: text('notify_channel').notNull().default('telegram'),
   ownerTelegramChatId: text('owner_telegram_chat_id'),

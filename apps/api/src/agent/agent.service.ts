@@ -3,7 +3,7 @@ import { Queue } from 'bullmq';
 import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { toConversationDto, toMessageDto } from '../conversations/dto';
 import { Db, DbService } from '../db/db.service';
-import { agentConfigs, contacts, conversations, messages } from '../db/schema';
+import { agentConfigs, contacts, conversations, messages, tenants } from '../db/schema';
 import { EventsService } from '../events/events.service';
 import { LLM_CLIENT, LlmClient, LlmMessage, LlmUsage } from '../llm/llm.client';
 import { AiJob, NotifyJob, OutboundJob } from '../queue/queue.constants';
@@ -13,6 +13,7 @@ import { ProductSearchService } from '../catalog/search.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { toLlmHistory } from './history';
 import { monthlyUsage } from './usage';
+import { subscriptionOf } from '../subscription/subscription';
 import { AgentConfigInput, buildSystemPrompt, PLATFORM_PROMPT_VERSION } from './prompt';
 import { TOOL_DEFINITIONS, ToolExecutor } from './tools';
 
@@ -36,7 +37,7 @@ export type PlaygroundResult =
 
 export type AiResult =
   | { status: 'replied'; messageId: string }
-  | { status: 'skipped'; reason: 'not_ai_mode' | 'superseded' | 'already_answered' | 'no_config' | 'no_message' }
+  | { status: 'skipped'; reason: 'not_ai_mode' | 'superseded' | 'already_answered' | 'no_config' | 'no_message' | 'subscription_expired' }
   | { status: 'dropped'; reason: 'mode_changed' | 'superseded' | 'already_answered' }
   | { status: 'handed_off'; reason: string };
 
@@ -72,6 +73,14 @@ export class AgentService {
       if (conv.mode !== 'ai') return { skip: 'not_ai_mode' as const };
       const stale = await this.staleReason(tx, conversationId, triggerSeq);
       if (stale) return { skip: stale };
+      // Trial over or not paid: the AI stays silent (the owner can still answer; data is kept).
+      // The owner is warned once per expiry date: the notification row is unique per (kind, refId).
+      const [tenant] = await tx.select({ plan: tenants.plan, trialEndsAt: tenants.trialEndsAt, paidUntil: tenants.paidUntil }).from(tenants).where(eq(tenants.id, tenantId));
+      const sub = tenant ? subscriptionOf(tenant) : null;
+      if (sub && !sub.active) {
+        const note = await recordNotification(tx, tenantId, 'subscription', `expired:${sub.plan}:${sub.endsAt.toISOString()}`);
+        return { skip: 'subscription_expired' as const, notifyId: note.created ? note.id : null };
+      }
       const [config] = await tx.select().from(agentConfigs).where(eq(agentConfigs.tenantId, tenantId));
       if (!config) return { skip: 'no_config' as const };
       const usage = await monthlyUsage(tx, tenantId);
@@ -89,6 +98,11 @@ export class AgentService {
       this.log.warn(`tenant ${tenantId} reached its monthly AI limit`);
       await this.handoff(tenantId, conversationId, 'Oylik AI limiti tugadi');
       return { status: 'handed_off', reason: 'monthly_limit' };
+    }
+    if (start.skip === 'subscription_expired') {
+      this.log.warn(`tenant ${tenantId} subscription is not active; the AI does not answer`);
+      if (start.notifyId) await dispatchNotification(this.notifyQueue, tenantId, start.notifyId, this.log);
+      return { status: 'skipped', reason: 'subscription_expired' };
     }
     if (start.skip !== undefined) {
       if (start.skip === 'no_config') this.log.warn(`tenant ${tenantId} has no agent config; not answering`);

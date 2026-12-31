@@ -8,7 +8,7 @@ import { contacts, conversations, leads, messages, ownerNotifications, products,
 import { EventsService } from '../events/events.service';
 import { NotifyJob } from '../queue/queue.constants';
 import { NOTIFY_QUEUE_TOKEN } from '../queue/queue.module';
-import { handoffMessage, leadMessage, testMessage } from './messages';
+import { handoffMessage, leadMessage, subscriptionExpiredMessage, testMessage } from './messages';
 import { NotifyStrategy, OwnerTarget, StrategyUnavailableError } from './strategies';
 
 export const NOTIFY_STRATEGIES = Symbol('NOTIFY_STRATEGIES');
@@ -133,6 +133,10 @@ export class OwnerNotifier {
       conversationId && origin.startsWith('https://') ? `${origin.replace(/\/$/, '')}/inbox/${conversationId}` : null;
 
     if (kind === 'test') return testMessage(shop);
+    if (kind === 'subscription') {
+      // refId = "expired:<plan>:<period end ISO>"
+      return subscriptionExpiredMessage(shop, refId.split(':')[1] === 'trial');
+    }
 
     if (kind === 'lead') {
       const [lead] = await tx.select().from(leads).where(eq(leads.id, refId));

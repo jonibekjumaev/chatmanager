@@ -52,6 +52,15 @@ export function handoffMessage(i: HandoffMessageInput): string {
   return lines.join('\n');
 }
 
+/** The trial or paid period ended: the AI stopped answering. Sent once per period end. */
+export function subscriptionExpiredMessage(shop: string, wasTrial: boolean): string {
+  return [
+    `⚠️ <b>${escapeHtml(clip(shop, 100))}</b>: ${wasTrial ? 'sinov muddati' : 'obuna muddati'} tugadi.`,
+    'AI mijozlarga javob berishni to\'xtatdi. Suhbatlar va ma\'lumotlaringiz saqlanadi, siz o\'zingiz javob bera olasiz.',
+    'AI ni qayta yoqish uchun to\'lov qilib, administrator bilan bog\'laning.',
+  ].join('\n');
+}
+
 export function testMessage(shop: string): string {
   return `✅ <b>${escapeHtml(clip(shop, 100))}</b>: bildirishnomalar ulandi. Yangi buyurtmalar shu yerga keladi.`;
 }

@@ -4,7 +4,7 @@ import { Db } from '../db/db.service';
 import { ownerNotifications } from '../db/schema';
 import { NotifyJob } from '../queue/queue.constants';
 
-export type NotificationKind = 'lead' | 'handoff' | 'test';
+export type NotificationKind = 'lead' | 'handoff' | 'test' | 'subscription';
 
 /**
  * Step 1 of telling the owner: write the intent in the SAME transaction as the lead or
