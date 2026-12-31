@@ -1,5 +1,7 @@
 /* ───────── Design tokens ───────── */
 :root {
+  /* Always light: the dashboard does not follow the computer's dark mode. */
+  color-scheme: light;
   --bg: #f6f7fb; --panel: #ffffff; --panel-2: #f9fafc; --line: #e6e8ef; --line-strong: #d3d7e2;
   --text: #171a24; --muted: #667085;
   --brand: #4f46e5; --brand-600: #4338ca; --brand-soft: #eef0ff; --brand-text: #fff;
@@ -12,18 +14,6 @@
   --shadow-lg: 0 24px 60px rgba(16, 24, 40, .22);
   --ring: 0 0 0 3px rgba(79, 70, 229, .22);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0e1118; --panel: #161a23; --panel-2: #1b202b; --line: #262c39; --line-strong: #343c4d;
-    --text: #e8eaf0; --muted: #98a2b3;
-    --brand: #6366f1; --brand-600: #818cf8; --brand-soft: #1e2140; --in: #232937; --out: #2b2f66;
-    --ok: #4ade80; --ok-soft: #12301f; --warn: #fbbf24; --warn-soft: #3a2a0a;
-    --danger: #f87171; --danger-soft: #3b1618; --info: #7dd3fc; --info-soft: #0c2a3a;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow: 0 8px 24px rgba(0, 0, 0, .45);
-    --ring: 0 0 0 3px rgba(129, 140, 248, .35);
-  }
-}
-
 /* ───────── Base ───────── */
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
