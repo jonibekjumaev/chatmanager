@@ -35,6 +35,20 @@ describe('translations', () => {
     expect(missing).toEqual([]);
   });
 
+  it('labels chosen at run time (menu, statuses, modes, setup titles) are translated too', () => {
+    const dynamic = [
+      'Sozlash', 'Boshqaruv', 'Suhbatlar', 'Buyurtmalar', 'Mijozlar', 'Kampaniyalar', 'Mahsulotlar', 'Talab', 'Bilim bazasi', 'AI sozlamalari', 'Jamoa',
+      'Yangi', 'Bog‘lanildi', 'Sotildi', 'Rad etildi', 'Hammasi', 'AI', 'Operator', 'Pauza', 'Siz', 'Ega',
+      'Bugun', '7 kun', '30 kun', '90 kun', 'Sinov', 'Asosiy',
+      'AI mijozlarga o‘zi javob beradi.', 'Faqat siz javob berasiz, AI jim.', 'AI ham, avtomatik javob ham o‘chiq.',
+      'Telefon raqami to‘g‘ri emas. Masalan: 90 123 45 67', 'Telefon raqamingizni Telegram orqali tasdiqlaymiz.',
+      'Ro‘yxatdan o‘tgan telefon raqamingizni yozing. Kodni Telegram bot yuboradi.', 'Summani raqam bilan kiriting, masalan 250000',
+      'Parol kamida 8 ta belgidan iborat bo‘lsin', 'Telefon yoki parol noto‘g‘ri', 'Kirib bo‘lmadi', 'Vaqt tugadi. Qaytadan kiring.', 'Xatolik', 'Havola yaroqsiz',
+      '1. Telegram’ingizni ulang', '2. Telegram Business’ni ulang', '3. Mahsulotlarni yuklang', '4. AI’ga qisqa ko‘rsatma bering',
+    ];
+    expect(dynamic.filter((k) => !ru[k])).toEqual([]);
+  });
+
   it('a translation keeps every {placeholder} of its key', () => {
     const bad = Object.entries(ru).filter(([k, v]) => {
       const a = (k.match(/\{\w+\}/g) ?? []).sort().join();

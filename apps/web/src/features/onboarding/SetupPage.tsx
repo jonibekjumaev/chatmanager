@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { fromServer, normalize, validate } from '@/features/agent/agentConfig';
 import { useGetAgentConfigQuery, useGetNotifySettingsQuery, useSaveAgentConfigMutation, useTelegramLinkMutation } from '@/features/agent/agentApi';
 import { ImportWizard } from '@/features/products/ImportWizard';
+import { useT } from '@/i18n';
 import { errorText } from '@/store/baseApi';
 import { useGetOnboardingQuery, useSetDismissedMutation, type StepKey } from './onboardingApi';
 
@@ -21,6 +22,7 @@ const TITLES: Record<StepKey, string> = {
  */
 export function SetupPage() {
   // The Telegram steps finish in another app: look again every few seconds.
+  const t = useT();
   const q = useGetOnboardingQuery(undefined, { pollingInterval: 4000 });
   const [setDismissed] = useSetDismissedMutation();
   const [open, setOpen] = useState<StepKey | null>(null);
@@ -32,20 +34,20 @@ export function SetupPage() {
   return (
     <div className="page">
       <header className="pane-head">
-        <h2>Do‘konni sozlash</h2>
-        {data && <span className="muted small">{doneCount} / {data.steps.length} bajarildi</span>}
+        <h2>{t('Do‘konni sozlash')}</h2>
+        {data && <span className="muted small">{t('{a} / {b} bajarildi', { a: doneCount, b: data.steps.length })}</span>}
       </header>
       <div className="page-body">
-        {q.isLoading && <p className="muted">Yuklanmoqda…</p>}
+        {q.isLoading && <p className="muted">{t('Yuklanmoqda…')}</p>}
         {q.isError && (
           <div>
-            <p role="alert" className="error">{errorText(q.error)}</p>
-            <button onClick={() => q.refetch()}>Qayta urinish</button>
+            <p role="alert" className="error">{t(errorText(q.error))}</p>
+            <button onClick={() => q.refetch()}>{t('Qayta urinish')}</button>
           </div>
         )}
         {data?.complete && (
           <p role="status" className="ok">
-            ✅ Hammasi tayyor. Mijoz yozsa, AI javob beradi. <Link href="/inbox">Suhbatlarga o‘tish</Link>
+            ✅ {t('Hammasi tayyor. Mijoz yozsa, AI javob beradi.')} <Link href="/inbox">{t('Suhbatlarga o‘tish')}</Link>
           </p>
         )}
         {data && (
@@ -53,8 +55,8 @@ export function SetupPage() {
             {data.steps.map((s) => (
               <li key={s.key} className={`setup-step${s.done ? ' done' : ''}`}>
                 <button className="setup-head" aria-expanded={shown === s.key} onClick={() => setOpen(shown === s.key ? null : s.key)}>
-                  <span aria-hidden>{s.done ? '✅' : '○'}</span> {TITLES[s.key]}
-                  {s.done && <span className="muted small"> · tayyor</span>}
+                  <span aria-hidden>{s.done ? '✅' : '○'}</span> {t(TITLES[s.key])}
+                  {s.done && <span className="muted small"> · {t('tayyor')}</span>}
                 </button>
                 {shown === s.key && (
                   <div className="setup-body">
@@ -71,9 +73,9 @@ export function SetupPage() {
         {data && !data.complete && (
           <p className="small">
             <button className="link" onClick={() => setDismissed(!data.dismissed)}>
-              {data.dismissed ? 'Eslatma kartasini qaytarish' : 'Keyinroq sozlayman'}
+              {data.dismissed ? t('Eslatma kartasini qaytarish') : t('Keyinroq sozlayman')}
             </button>
-            <span className="muted"> · Har bir qadamni keyin ham o‘zgartirish mumkin.</span>
+            <span className="muted"> · {t('Har bir qadamni keyin ham o‘zgartirish mumkin.')}</span>
           </p>
         )}
       </div>
@@ -82,19 +84,20 @@ export function SetupPage() {
 }
 
 function OwnerTelegram({ done }: { done: boolean }) {
+  const t = useT();
   const settings = useGetNotifySettingsQuery();
   const [getLink, link] = useTelegramLinkMutation();
-  if (done) return <p>Telegram ulangan. Yangi buyurtma va operator kerak bo‘lgan holatlar haqida xabar shu yerga keladi. O‘zgartirish: <Link href="/agent">AI sozlamalari → Bildirishnomalar</Link>.</p>;
+  if (done) return <p>{t('Telegram ulangan. Yangi buyurtma va operator kerak bo‘lgan holatlar haqida xabar shu yerga keladi. O‘zgartirish:')} <Link href="/agent">{t('AI sozlamalari → Bildirishnomalar')}</Link>.</p>;
   return (
     <div className="stack">
-      <p>Yangi buyurtma kelganda bot sizga Telegram’da xabar yuboradi. Buning uchun botni o‘z Telegram akkauntingiz bilan bir marta ulang.</p>
-      {settings.data && !settings.data.botConfigured && <p role="alert" className="error">Serverda Telegram bot sozlanmagan.</p>}
-      <button disabled={link.isLoading} onClick={() => getLink()}>Ulash havolasini olish</button>
-      {link.isError && <p role="alert" className="error">{errorText(link.error)}</p>}
+      <p>{t('Yangi buyurtma kelganda bot sizga Telegram’da xabar yuboradi. Buning uchun botni o‘z Telegram akkauntingiz bilan bir marta ulang.')}</p>
+      {settings.data && !settings.data.botConfigured && <p role="alert" className="error">{t('Serverda Telegram bot sozlanmagan.')}</p>}
+      <button disabled={link.isLoading} onClick={() => getLink()}>{t('Ulash havolasini olish')}</button>
+      {link.isError && <p role="alert" className="error">{t(errorText(link.error))}</p>}
       {link.data && (
         <p>
-          <a className="btn" href={link.data.url} target="_blank" rel="noreferrer">Telegram’da ochish</a>{' '}
-          <span className="muted small">Botda “Start” tugmasini bosing. Bu sahifa o‘zi yangilanadi.</span>
+          <a className="btn" href={link.data.url} target="_blank" rel="noreferrer">{t('Telegram’da ochish')}</a>{' '}
+          <span className="muted small">{t('Botda “Start” tugmasini bosing. Bu sahifa o‘zi yangilanadi.')}</span>
         </p>
       )}
     </div>
@@ -109,42 +112,46 @@ function Shot({ src, alt }: { src: string; alt: string }) {
 }
 
 function Business({ done, ownerLinked, botUsername }: { done: boolean; ownerLinked: boolean; botUsername: string | null }) {
-  if (done) return <p>Telegram Business ulangan. Mijozlar yozsa, AI javob beradi.</p>;
-  if (!ownerLinked) return <p className="muted">Avval 1-qadamni bajaring: bot sizning Telegram akkauntingizni tanishi kerak.</p>;
-  const bot = botUsername ? `@${botUsername}` : 'bizning bot';
+  const t = useT();
+  if (done) return <p>{t('Telegram Business ulangan. Mijozlar yozsa, AI javob beradi.')}</p>;
+  if (!ownerLinked) return <p className="muted">{t('Avval 1-qadamni bajaring: bot sizning Telegram akkauntingizni tanishi kerak.')}</p>;
+  const bot = botUsername ? `@${botUsername}` : t('bizning bot');
+  // the bot name stays bold: split the translated sentence around its {bot} placeholder
+  const sentenceBot = t('Qidiruvga {bot} deb yozing va botni tanlang.').split('{bot}');
   return (
     <div className="stack">
-      <p className="muted small">Telegram Business uchun Telegram Premium kerak. Shu akkaunt do‘konning mijozlar bilan yozishadigan akkaunti bo‘lishi kerak.</p>
+      <p className="muted small">{t('Telegram Business uchun Telegram Premium kerak. Shu akkaunt do‘konning mijozlar bilan yozishadigan akkaunti bo‘lishi kerak.')}</p>
       <ol className="setup-list">
         <li>
-          Telegram’ni oching: <strong>Sozlamalar</strong> (Settings) → <strong>Telegram Business</strong> → <strong>Chatbotlar</strong> (Chatbots).
-          <Shot src="/setup/business-1.png" alt="Telegram sozlamalari: Telegram Business" />
+          {t('Telegram’ni oching:')} <strong>{t('Sozlamalar')}</strong> (Settings) → <strong>Telegram Business</strong> → <strong>{t('Chatbotlar')}</strong> (Chatbots).
+          <Shot src="/setup/business-1.png" alt={t('Telegram sozlamalari: Telegram Business')} />
         </li>
         <li>
-          Qidiruvga <strong>{bot}</strong> deb yozing va botni tanlang.
-          <Shot src="/setup/business-2.png" alt="Chatbotlar: botni tanlash" />
+          {sentenceBot[0]}<strong>{bot}</strong>{sentenceBot[1]}
+          <Shot src="/setup/business-2.png" alt={t('Chatbotlar: botni tanlash')} />
         </li>
         <li>
-          Pastda <strong>“Xabarlarga javob berish”</strong> (Reply to messages) ruxsatini yoqing. Boshqa ruxsatlar kerak emas.
-          <Shot src="/setup/business-3.png" alt="Botga javob berish ruxsati" />
+          {t('Pastda')} <strong>{t('“Xabarlarga javob berish”')}</strong> (Reply to messages) {t('ruxsatini yoqing. Boshqa ruxsatlar kerak emas.')}
+          <Shot src="/setup/business-3.png" alt={t('Botga javob berish ruxsati')} />
         </li>
         <li>
-          Qaysi chatlarga ruxsat berishni tanlang (odatda “Barcha shaxsiy chatlar”), so‘ng <strong>Qo‘shish</strong> (Add) tugmasini bosing.
+          {t('Qaysi chatlarga ruxsat berishni tanlang (odatda “Barcha shaxsiy chatlar”), so‘ng')} <strong>{t('Qo‘shish')}</strong> (Add) {t('tugmasini bosing.')}
         </li>
       </ol>
-      <p className="small">Ulangach bot sizga Telegram’da “Telegram Business ulandi ✅” deb yozadi va bu qadam o‘zi tayyor bo‘ladi.</p>
+      <p className="small">{t('Ulangach bot sizga Telegram’da “Telegram Business ulandi ✅” deb yozadi va bu qadam o‘zi tayyor bo‘ladi.')}</p>
     </div>
   );
 }
 
 function Catalog({ done }: { done: boolean }) {
+  const t = useT();
   const [importing, setImporting] = useState(false);
   return (
     <div className="stack">
-      <p>{done ? 'Mahsulotlar yuklangan.' : 'AI mijozga faqat sizning mahsulotlaringiz va narxlaringiz bo‘yicha javob beradi. Excel yoki CSV fayl yuklang (nom va narx kamida).'}</p>
+      <p>{done ? t('Mahsulotlar yuklangan.') : t('AI mijozga faqat sizning mahsulotlaringiz va narxlaringiz bo‘yicha javob beradi. Excel yoki CSV fayl yuklang (nom va narx kamida).')}</p>
       <div className="row-actions">
-        <button onClick={() => setImporting(true)}>{done ? 'Yana yuklash' : 'Fayl yuklash'}</button>
-        <Link href="/products">Mahsulotlar sahifasi</Link>
+        <button onClick={() => setImporting(true)}>{done ? t('Yana yuklash') : t('Fayl yuklash')}</button>
+        <Link href="/products">{t('Mahsulotlar sahifasi')}</Link>
       </div>
       {importing && <ImportWizard onClose={() => setImporting(false)} />}
     </div>
@@ -152,6 +159,7 @@ function Catalog({ done }: { done: boolean }) {
 }
 
 function Agent() {
+  const t = useT();
   const q = useGetAgentConfigQuery();
   const [save, saving] = useSaveAgentConfigMutation();
   const cfg = fromServer(q.data);
@@ -159,8 +167,8 @@ function Agent() {
   const [rules, setRules] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  if (q.isLoading) return <p className="muted">Yuklanmoqda…</p>;
-  if (q.isError && !q.data) return <p role="alert" className="error">{errorText(q.error)}</p>;
+  if (q.isLoading) return <p className="muted">{t('Yuklanmoqda…')}</p>;
+  if (q.isError && !q.data) return <p role="alert" className="error">{t(errorText(q.error))}</p>;
 
   async function submit() {
     setError(null);
@@ -178,20 +186,20 @@ function Agent() {
 
   return (
     <div className="stack">
-      <p>AI qanday gaplashsin va nimalarga e’tibor bersin. Bu keyin AI sozlamalarida to‘liq o‘zgartiriladi.</p>
+      <p>{t('AI qanday gaplashsin va nimalarga e’tibor bersin. Bu keyin AI sozlamalarida to‘liq o‘zgartiriladi.')}</p>
       <label>
-        Muloqot uslubi
-        <input value={tone ?? cfg.tone ?? ''} onChange={(e) => setTone(e.target.value)} placeholder="masalan: samimiy, qisqa, “siz” deb murojaat qiling" maxLength={200} />
+        {t('Muloqot uslubi')}
+        <input value={tone ?? cfg.tone ?? ''} onChange={(e) => setTone(e.target.value)} placeholder={t('masalan: samimiy, qisqa, “siz” deb murojaat qiling')} maxLength={200} />
       </label>
       <label>
-        Qoidalar (har qator bitta qoida)
-        <textarea rows={5} value={rules ?? cfg.rules.join('\n')} onChange={(e) => setRules(e.target.value)} placeholder={'Buyurtma uchun 1 kun oldin xabar bering\nYetkazib berish faqat Termiz bo‘ylab'} />
+        {t('Qoidalar (har qator bitta qoida)')}
+        <textarea rows={5} value={rules ?? cfg.rules.join('\n')} onChange={(e) => setRules(e.target.value)} placeholder={`${t('Buyurtma uchun 1 kun oldin xabar bering')}\n${t('Yetkazib berish faqat Termiz bo‘ylab')}`} />
       </label>
-      {error && <p role="alert" className="error">{error}</p>}
-      {saved && <p role="status">Saqlandi ✅</p>}
+      {error && <p role="alert" className="error">{t(error)}</p>}
+      {saved && <p role="status">{t('Saqlandi ✅')}</p>}
       <div className="row-actions">
-        <button disabled={saving.isLoading} onClick={submit}>Saqlash</button>
-        <Link href="/agent">To‘liq sozlamalar</Link>
+        <button disabled={saving.isLoading} onClick={submit}>{t('Saqlash')}</button>
+        <Link href="/agent">{t('To‘liq sozlamalar')}</Link>
       </div>
     </div>
   );
