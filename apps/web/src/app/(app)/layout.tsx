@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; icon: string; soon?: boolean; ownerOnl
   { href: '/customers', label: 'Mijozlar', icon: 'customers' },
   { href: '/campaigns', label: 'Kampaniyalar', icon: 'campaigns', ownerOnly: true },
   { href: '/products', label: 'Mahsulotlar', icon: 'products' },
+  { href: '/demand', label: 'Talab', icon: 'spark', ownerOnly: true },
   { href: '/knowledge', label: 'Bilim bazasi', icon: 'knowledge', ownerOnly: true },
   { href: '/agent', label: 'AI sozlamalari', icon: 'agent', ownerOnly: true },
   { href: '/team', label: 'Jamoa', icon: 'team', ownerOnly: true },
