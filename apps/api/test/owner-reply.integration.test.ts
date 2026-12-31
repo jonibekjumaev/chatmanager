@@ -82,6 +82,31 @@ run('owner replies from the Telegram app', () => {
     expect(await q(`select external_user_id, name from contacts`)).toEqual([{ external_user_id: '77', name: 'Vali' }]);
   });
 
+  it('the whole pilot story: customer asks -> AI is queued -> owner answers on the phone -> the next customer message does NOT wake the AI', async () => {
+    const first = await ingest().ingest(customerMsg(), {});
+    expect(first.status).toBe('saved');
+    expect(ai).toHaveLength(1); // the AI will answer this one
+    await ingest().ingestOwnerReply(ownerMsg(), {});
+    expect((await q(`select mode from conversations`))[0].mode).toBe('human');
+    await ingest().ingest(customerMsg({ externalMessageId: 'c2', text: 'Narxi qancha?' }), {});
+    expect(ai).toHaveLength(1); // still just the first: the chat is with a person now
+    const rows = await q(`select direction, sent_by, via, text from messages order by seq`);
+    expect(rows.map((r) => `${r.direction}/${r.sent_by}/${r.via ?? '-'}`)).toEqual(['in/customer/-', 'out/agent/channel_app', 'in/customer/-']);
+  });
+
+  it('an owner message in a paused chat makes it a human chat (a person is clearly handling it)', async () => {
+    await ingest().ingest(customerMsg(), {});
+    await owner.query(`update conversations set mode = 'paused'`);
+    await ingest().ingestOwnerReply(ownerMsg(), {});
+    expect((await q(`select mode from conversations`))[0].mode).toBe('human');
+  });
+
+  it('an owner message that is only a file shows as [attachment] in the list', async () => {
+    await ingest().ingest(customerMsg(), {});
+    await ingest().ingestOwnerReply(ownerMsg({ text: undefined, attachments: [{ type: 'image', ref: 'f1' }] }), {});
+    expect((await q(`select last_message_text from conversations`))[0].last_message_text).toBe('[attachment]');
+  });
+
   it('the same update twice gives one message and one set of events', async () => {
     await ingest().ingest(customerMsg() as never);
     published = [];

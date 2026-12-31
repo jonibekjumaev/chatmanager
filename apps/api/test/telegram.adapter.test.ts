@@ -48,6 +48,28 @@ describe('telegramToInbound', () => {
     expect(m.from.username).toBeUndefined();
   });
 
+  it('an owner photo with a caption keeps the caption as text and the photo as an attachment', () => {
+    const u = structuredClone(base);
+    Object.assign(u.business_message, { from: { id: 999 }, text: undefined, caption: 'Mana tort', photo: [{ file_id: 'small' }, { file_id: 'big' }] });
+    const c = telegramToInbound(u) as any;
+    expect(c.kind).toBe('owner');
+    expect(c.message).toMatchObject({ text: 'Mana tort', attachments: [{ type: 'image', ref: 'big' }], from: { externalUserId: '555' } });
+  });
+
+  it('an owner voice note is an owner message too', () => {
+    const u = structuredClone(base);
+    Object.assign(u.business_message, { from: { id: 999 }, text: undefined, voice: { file_id: 'v1', duration: 3 } });
+    const c = telegramToInbound(u) as any;
+    expect(c.kind).toBe('owner');
+    expect(c.message.voice).toEqual({ fileRef: 'v1', durationSec: 3 });
+  });
+
+  it('a message without a sender (service message) is ignored, never taken for the owner', () => {
+    const u = structuredClone(base);
+    delete (u.business_message as { from?: unknown }).from;
+    expect(telegramToInbound(u)).toEqual({ kind: 'ignore', reason: 'not_business' });
+  });
+
   it('ignores the echo of our own bot reply (sender_business_bot set)', () => {
     const u = structuredClone(base);
     Object.assign(u.business_message, { from: { id: 999 }, sender_business_bot: { id: 42, first_name: 'Bot' } });

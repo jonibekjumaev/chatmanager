@@ -11,6 +11,8 @@
     "start:worker": "node dist/worker.js",
     "test": "vitest run",
     "provision": "tsx src/scripts/provision.ts",
+    "telegram:doctor": "tsx src/scripts/telegram-doctor.ts",
+    "telegram:webhook": "tsx src/scripts/telegram-webhook.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },
