@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { DbService } from '../db/db.service';
+import { periodFor } from './period';
 
 export const DEMAND_LIMIT = 20;
 
@@ -36,8 +37,8 @@ export interface DemandReport {
 export class AnalyticsService {
   constructor(private readonly dbs: DbService) {}
 
-  async demand(tenantId: string, days: number): Promise<DemandReport> {
-    const since = new Date(Date.now() - days * 24 * 3600_000);
+  async demand(tenantId: string, days: number, from?: Date): Promise<DemandReport> {
+    const since = from ?? periodFor(days).since;
     return this.dbs.withTenant(tenantId, async (tx) => {
       const topRows = await tx.execute<{
         id: string; name: string; is_available: boolean; asked: number; leads: number; orders: number;
